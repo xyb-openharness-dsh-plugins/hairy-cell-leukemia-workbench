@@ -1,11 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, rmSync, realpathSync, statSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, realpathSync, statSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { createWorkbenchStore, validateDataRoot } from '../lib/workbench-store.js'
 import { createWorkbenchApi } from '../lib/workbench-api.js'
+
+function testZip(name, content) {
+  const fileName=Buffer.from(name), data=Buffer.from(content)
+  let crc=0xffffffff
+  for(const byte of data){crc^=byte;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+  crc=(crc^0xffffffff)>>>0
+  const local=Buffer.alloc(30);local.writeUInt32LE(0x04034b50,0);local.writeUInt16LE(20,4);local.writeUInt32LE(crc,14);local.writeUInt32LE(data.length,18);local.writeUInt32LE(data.length,22);local.writeUInt16LE(fileName.length,26)
+  const central=Buffer.alloc(46);central.writeUInt32LE(0x02014b50,0);central.writeUInt16LE(20,4);central.writeUInt16LE(20,6);central.writeUInt32LE(crc,16);central.writeUInt32LE(data.length,20);central.writeUInt32LE(data.length,24);central.writeUInt16LE(fileName.length,28)
+  const localBlock=Buffer.concat([local,fileName,data]),centralBlock=Buffer.concat([central,fileName]),eocd=Buffer.alloc(22)
+  eocd.writeUInt32LE(0x06054b50,0);eocd.writeUInt16LE(1,8);eocd.writeUInt16LE(1,10);eocd.writeUInt32LE(centralBlock.length,12);eocd.writeUInt32LE(localBlock.length,16)
+  return Buffer.concat([localBlock,centralBlock,eocd])
+}
 
 test('subjects persist in SQLite, demo remains read-only seed, and data root is validated', async () => {
   const root = mkdtempSync(join(tmpdir(), 'hcl-store-test-'))
@@ -89,8 +101,9 @@ test('MinerU token stays 0600; local CSV candidates require confirmation and dup
     const store=createWorkbenchStore(join(root,'config'))
     const api=createWorkbenchApi(store)
     const subject=(await api({method:'POST',pathname:'/api/hairy-cell-leukemia/subjects',body:{}})).body.subject
-    assert.equal((await api({method:'POST',pathname:'/api/hairy-cell-leukemia/mineru/extract-cloud',body:{}})).status,401)
-    await assert.rejects(api({method:'POST',pathname:'/api/hairy-cell-leukemia/mineru/import',body:{subject_id:subject.id,fileName:'scan.pdf',contentBase64:'eA=='}}),/仅支持 TXT、MD、CSV/)
+    const cloudImport=await api({method:'POST',pathname:'/api/hairy-cell-leukemia/mineru/import',body:{subject_id:subject.id,fileName:'scan.pdf',contentBase64:'eA=='}})
+    assert.equal(cloudImport.body.status,'pending')
+    assert.equal((await api({method:'POST',pathname:'/api/hairy-cell-leukemia/mineru/extract-cloud',body:{documentId:cloudImport.body.documentId}})).status,401)
     const token=await api({method:'POST',pathname:'/api/hairy-cell-leukemia/mineru/token',body:{token:'secret-mineru-test'}})
     assert.equal(token.body.masked,'••••test')
     assert.equal(statSync(token.body.path).mode & 0o777,0o600)
@@ -112,7 +125,43 @@ test('MinerU token stays 0600; local CSV candidates require confirmation and dup
     assert.equal(db.prepare('SELECT in_use FROM import_candidates WHERE id=?').get(duplicate.body.candidates[0].id).in_use,0)
     db.close()
     const status=await api({method:'GET',pathname:'/api/hairy-cell-leukemia/mineru/status'})
-    assert.equal(status.body.batches.length,2)
+    assert.equal(status.body.batches.length,3)
     assert.equal(status.body.token.masked,'••••test')
   } finally { if(savedToken===undefined) delete process.env.MINERU_TOKEN; else process.env.MINERU_TOKEN=savedToken; rmSync(root,{recursive:true,force:true}) }
+})
+
+test('MinerU cloud workflow follows the real v4 request contract (mock transport only; no upstream claim)', async () => {
+  const root=mkdtempSync(join(tmpdir(),'hcl-mineru-cloud-contract-'))
+  try {
+    const store=createWorkbenchStore(join(root,'config')), subject=store.createSubject('synthetic cloud test')
+    store.saveMineruToken('contract-only-secret')
+    const imported=store.registerMineruImport({subject_id:subject.id,fileName:'scan.pdf',contentBase64:Buffer.from('%PDF-contract-fixture').toString('base64')})
+    const zip=testZip('full.md','# synthetic extraction\nline two\n')
+    const calls=[]
+    const fetchImpl=async(url,options={})=>{
+      calls.push({url:String(url),method:options.method||'GET',headers:options.headers||{}})
+      if(String(url).endsWith('/file-urls/batch')) {
+        const body=JSON.parse(options.body)
+        assert.equal(body.model_version,'vlm');assert.equal(body.files[0].name,'scan.pdf')
+        return {ok:true,status:200,json:async()=>({code:0,data:{batch_id:'mock-batch',file_urls:['https://signed.test/upload']}})}
+      }
+      if(String(url)==='https://signed.test/upload') { assert.equal(options.method,'PUT');assert.equal(Buffer.from(options.body).toString(),'%PDF-contract-fixture');return {ok:true,status:200} }
+      if(String(url).endsWith('/extract-results/batch/mock-batch')) return {ok:true,status:200,json:async()=>({code:0,data:{extract_result:[{file_name:'scan.pdf',state:'done',full_zip_url:'https://cdn-mineru.openxlab.org.cn/result.zip'}]}})}
+      if(String(url)==='https://cdn-mineru.openxlab.org.cn/result.zip') return {ok:true,status:200,arrayBuffer:async()=>zip.buffer.slice(zip.byteOffset,zip.byteOffset+zip.byteLength)}
+      throw new Error(`unexpected endpoint ${url}`)
+    }
+    const api=createWorkbenchApi(store,{mineru:{fetchImpl,apiBase:'https://mineru.test/api/v4',pollIntervalMs:0,maxWaitMs:1000}})
+    const response=await api({method:'POST',pathname:'/api/hairy-cell-leukemia/mineru/extract-cloud',body:{documentId:imported.documentId}})
+    assert.equal(response.status,200)
+    assert.equal(response.body.channel,'mineru-cloud')
+    assert.equal(response.body.candidateCount,2)
+    assert.equal(response.body.candidates.every(row=>row.in_use===0),true)
+    assert.deepEqual(calls.map(row=>row.method),['POST','PUT','GET','GET'])
+    assert.equal(calls[0].headers.authorization,'Bearer contract-only-secret')
+    assert.equal(calls[1].headers.authorization,undefined)
+    const md=`${store.getMineruImport(imported.documentId).absolutePath}.full.md`
+    assert.equal(existsSync(md),true)
+    assert.equal(statSync(md).mode&0o777,0o600)
+    assert.equal(readFileSync(md,'utf8'),'# synthetic extraction\nline two\n')
+  } finally {rmSync(root,{recursive:true,force:true})}
 })

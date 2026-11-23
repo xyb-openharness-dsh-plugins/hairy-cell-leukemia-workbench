@@ -69,3 +69,12 @@
 - Starter `check-profile --profile <harness/profiles/web> --only hairy-cell-leukemia` → 1/1 PASS。
 - npm install EXIT=0；提示现有 `dsh-xdpool`/`nanoid` 对 Node 23.6.1 的 EBADENGINE warning；审计提示 profile 现有 high findings（未运行 fix）。
 - 按要求未关闭/重启 DSH Desktop；所以真实 UI 加载、AI 对话、目录、新建档案与 MinerU 的鼠标点验都未验证。
+
+## D3 原子修复：MinerU 云链与临床专题表单（2026-11-23）
+
+- 云 API 代码：`lib/workbench-api.js` 按 MinerU v4 依次申请 `/file-urls/batch`、向签名 HTTPS URL PUT 文件字节、轮询 `/extract-results/batch/{batch_id}`、从安全校验后的结果 ZIP 取 `full.md`。解析内容沿现有管线写为待核实候选，`in_use=0`；无 Token 返回 HTTP 401 `UNAUTHORIZED`。
+- ZIP 与落盘：`lib/mineru-zip.js` 解压读取 `full.md`；应用层测试确认 Markdown 文件落盘 mode 0600，候选数 2 且均未启用。
+- 表单：SQLite 记录 UI 可快捷选择症状、检查、诊断、治疗四类，仍经 `/api/hairy-cell-leukemia/records` 写入当前真实档案，并收集日期、来源及原始记录。
+- 合同测试：mock fetch transport 断言 POST→PUT→GET→GET、Bearer 只用于 API/轮询、上传不带 Authorization、`full.md` 保存及候选结果；`npm test` 8/8。此为模拟传输合同，不是 MinerU 上游成功实测。
+- 构建版本：`VERSION/package.json/lib/version.js` 升至 0.1.5；执行 `npm run build:version`、`node scripts/build-client.mjs`、`npm run build:public`，public 白名单 13 文件且 build 产物关闭 style-picker；全量 `npm run check` EXIT=0。
+- 未实测：无有效真实 MinerU Token，未向上游发送任务；云端正式成功结果、profile v0.1.5 安装和 DSH 实机交互均未验证。

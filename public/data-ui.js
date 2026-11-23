@@ -55,13 +55,23 @@
     const kind = el('select', { 'aria-label': '记录类型' })
     kinds.forEach(([id, label]) => kind.add(el('option', { value: id }, label)))
     const title = el('input', { required: true, maxLength: 160, placeholder: '记录标题', 'aria-label': '记录标题' })
+    const occurredAt = el('input', { type: 'date', 'aria-label': '发生日期' })
+    const sourceRef = el('input', { maxLength: 500, placeholder: '来源（报告名称、就诊日期等）', 'aria-label': '记录来源' })
     const content = el('textarea', { maxLength: 20000, rows: 3, placeholder: '内容可留空，稍后补充', 'aria-label': '记录内容' })
     const save = el('button', { type: 'submit', disabled: Boolean(subject?.is_demo), className: 'primary' }, '保存记录')
     const alert = el('p', { role: 'alert' })
-    form.append(el('h3', {}, '添加记录'), kind, title, content, save, alert)
+    const topics=el('fieldset',{className:'hcl-clinical-topics'})
+    topics.append(el('legend',{},'临床记录专题表单'))
+    for(const [id,label] of [['symptom','症状与感受'],['lab','检查结果'],['diagnosis','诊断资料'],['treatment','治疗经历']]) {
+      const choice=el('button',{type:'button',className:'soft-btn','data-clinical-kind':id},label)
+      choice.addEventListener('click',()=>{kind.value=id; title.placeholder=`${label}标题`; content.placeholder=`${label}原始内容；不填参考范围或推断结论`})
+      topics.append(choice)
+    }
+    const kindLabel=el('label',{className:'field'}); kindLabel.append(el('span',{},'记录类型'),kind)
+    form.append(el('h3', {}, '添加记录'),topics,kindLabel,title,occurredAt,sourceRef,content,save,alert)
     form.addEventListener('submit', async event => {
       event.preventDefault()
-      try { await request('records', { method: 'POST', body: JSON.stringify({ subject_id: activeSubject, kind: kind.value, title: title.value, content: content.value }) }); title.value = ''; content.value = ''; await renderRecords(panel) }
+      try { await request('records', { method: 'POST', body: JSON.stringify({ subject_id: activeSubject, kind: kind.value, title: title.value, occurred_at: occurredAt.value || null, source_ref: sourceRef.value, content: content.value }) }); title.value = ''; content.value = ''; occurredAt.value=''; sourceRef.value=''; await renderRecords(panel) }
       catch (error) { alert.textContent = error.message }
     })
     const listing = el('ul')
@@ -174,14 +184,21 @@
     })
     panel.querySelector('[data-mineru-import]')?.addEventListener('click',async event=>{
       const button=event.currentTarget, file=panel.querySelector('[data-mineru-file]').files[0]
-      if (!file) { button.title='请先选择 TXT、MD 或 CSV'; return }
+      if (!file) { button.title='请先选择支持的 TXT、MD、CSV、PDF 或图片'; return }
       if (!activeSubject || activeSubject==='hcl-demo-record') { button.title='请选择或新建真实档案'; return }
-      if (file.size>10*1024*1024) { button.title='文件超过 10 MiB'; return }
+      if (file.size>20*1024*1024) { button.title='文件超过 20 MiB'; return }
       try {
         const bytes=new Uint8Array(await file.arrayBuffer()); let binary=''; for(const byte of bytes) binary+=String.fromCharCode(byte)
         const result=await request('mineru/import',{method:'POST',body:JSON.stringify({subject_id:activeSubject,fileName:file.name,contentBase64:btoa(binary)})})
+        if (result.status==='pending') {
+          button.disabled=true; button.textContent='MinerU 正在申请、上传并解析…'
+          const cloud=await request('mineru/extract-cloud',{method:'POST',body:JSON.stringify({documentId:result.documentId})})
+          button.disabled=false; button.textContent='导入并抽取候选'
+          if (cloud.state!=='extracted') throw new Error(`${cloud.state}: ${cloud.reason}${cloud.detail?` · ${cloud.detail}`:''}`)
+          showMineruCandidates(panel.querySelector('[data-mineru-candidates]'),cloud.candidates||[]); await refreshMineru(); return
+        }
         showMineruCandidates(panel.querySelector('[data-mineru-candidates]'),result.candidates||[]); await refreshMineru()
-      } catch(error) { button.title=error.message; button.textContent='导入失败' }
+      } catch(error) { button.disabled=false; button.title=error.message; button.textContent='导入失败' }
     })
     await refreshMineru()
   }
