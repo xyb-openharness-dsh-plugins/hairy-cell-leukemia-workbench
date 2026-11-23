@@ -8,7 +8,7 @@ const SRC = join(ROOT, 'prototypes/v0.2')
 const OUT = join(ROOT, 'public')
 const VERSION = readFileSync(join(ROOT, 'VERSION'), 'utf8').trim()
 const CHECK = process.argv.includes('--check')
-export const FILES = ['index.html','app.js','data-ui.js','demo-data.js','style.css','primer-data.js','primer.js','primer.css','page-view-init.js','page-view.js','page-view.css','tokens.css','buttons-pill-system.css']
+export const FILES = ['index.html','app.js','data-ui.js','demo-data.js','style.css','primer-data.js','primer.js','primer.css','page-view-init.js','page-view.js','page-view.css','tokens.css','buttons-pill-system.css','trial-match.js']
 
 export function assertHtmlIntegrity(text, label = 'index.html') {
   const issues = []

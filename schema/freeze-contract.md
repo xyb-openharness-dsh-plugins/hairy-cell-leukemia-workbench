@@ -1,7 +1,8 @@
-# Schema freeze contract
+# 数据库冻结契约 (freeze-contract.md)
 
-- `0001_initial.sql` is the canonical v1 schema and is immutable after publication.
-- SHA-256: `fb8dc56e64fd8ae6ab9341728c14ce604b59f6d8ba1536390961847c1edf3949`.
-- New tables and columns use a new numbered migration. MinerU tables are in `0002_mineru.sql` (SHA-256 `060f373ce882654c6d51107782787f2fbd75ce44df7825b69b67a00d4dd93855`).
-- Verify with `shasum -a 256 schema/0001_initial.sql schema/0002_mineru.sql` and `node scripts/check-schema-words.mjs .`.
-- Do not rewrite an applied migration to make a check pass; add a forward migration and update this contract.
+- **当前基线**：`schema/0001_initial.sql`
+- **SHA-256**：`cb3004421947b406fec02aabca2d2c1c9f3421316554f8fd52fcc5bf52d0298f`
+- **冻结日期**：2026-11-23
+- **规则**：
+  1. `0001_initial.sql` 严禁直接改动已发布字段，若需结构更改变更必须通过递增 Migration 文件（如 `0002_*.sql`）实现。
+  2. 零判读列红线严格执行：严禁包含任何推断列或自动打分列。

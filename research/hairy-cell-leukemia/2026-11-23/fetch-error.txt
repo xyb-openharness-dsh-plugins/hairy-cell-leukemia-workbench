@@ -1,2 +1,0 @@
-MCP response has no per-source result array
-{"ts":"2026-11-23T02:59:14.649Z","level":"info","event":"mcp_stdio_connected","fields":{"tools":7}}

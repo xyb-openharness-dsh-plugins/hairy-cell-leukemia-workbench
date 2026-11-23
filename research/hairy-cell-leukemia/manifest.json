@@ -1,0 +1,50 @@
+{
+  "topic": "hairy cell leukemia",
+  "year": "2026",
+  "snapshotDate": "2026-11-23",
+  "retrievedAt": "2026-11-23T06:06:49.896Z",
+  "source": "ClinicalTrials.gov API v2",
+  "tool": "scripts/fetch-hcl-trials-2026.mjs",
+  "queries": [
+    {
+      "param": "query.term",
+      "keyword": "hairy cell leukemia",
+      "note": "毛细胞白血病英文标准名称检索"
+    },
+    {
+      "param": "query.cond",
+      "keyword": "hairy cell leukaemia",
+      "note": "毛细胞白血病英式拼写检索"
+    },
+    {
+      "param": "query.term",
+      "keyword": "leukemic reticuloendotheliosis",
+      "note": "毛细胞白血病历史别名检索"
+    },
+    {
+      "param": "query.term",
+      "keyword": "毛细胞白血病",
+      "note": "毛细胞白血病中文检索"
+    }
+  ],
+  "recordCount": 249,
+  "dbCount": 249,
+  "sourceStatusRows": 4,
+  "relevantCount": 239,
+  "interventionalCount": 209,
+  "recruitingOrPlannedCount": 19,
+  "chinaSiteCount": 2,
+  "honesty": {
+    "statusWording": "登记 ≠ 有效 ≠ 安全 ≠ 可入组；试验状态源自登记快照，就诊前须由主治团队核实入排标准",
+    "registryCoverage": "本次快照直接调用 ClinicalTrials.gov API v2；国内中心试验需结合本台登记进一步核验",
+    "mergeRule": "按 NCT 登记号唯一去重合并"
+  },
+  "files": {
+    "trials-2026.jsonl": {
+      "sha256": "36758912555e07214ffe1f835ed0a164fb2a8a0770f9b9726fb3ea24a731f6ab"
+    },
+    "hcl_trials_2026.sqlite": {
+      "sha256": "0a224f74606214f6530b5b1ee07823d3d52309dfdf12f9a2cc11e64acb6c4ac1"
+    }
+  }
+}

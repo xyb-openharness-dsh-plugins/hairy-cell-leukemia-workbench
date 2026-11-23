@@ -1,84 +1,114 @@
-import Schema from '@deepseek-ai/schemastery'
-import { readFileSync } from 'node:fs'
-import { createWorkbenchStore } from '../lib/workbench-store.js'
-import { createWorkbenchApi } from '../lib/workbench-api.js'
+/**
+ * 包入口：DSH 插件服务端（小毛宝 HairyPal · 毛细胞白血病工作台）。
+ */
+import Schema from '@deepseek-ai/schemastery';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Workbench } from './workbench.js';
+import { createHandler } from './server.js';
+import { PLUGIN_ID, API_PREFIX } from '../lib/identity.js';
+import { version, displayVersion, build as buildDate } from '../lib/version.js';
 
-export const name = 'hairy-cell-leukemia-main'
-export const inject = ['webServer', 'connection']
-export const Config = Schema.object({ root: Schema.string() })
-const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-export const UI_ENTRY = '/api/hairy-cell-leukemia/ui/'
-const UI_FILES = ['index.html','app.js','data-ui.js','demo-data.js','style.css','primer-data.js','primer.js','primer.css','page-view-init.js','page-view.js','page-view.css','tokens.css','buttons-pill-system.css']
-const routes = [
-  '/api/hairy-cell-leukemia/health',
-  '/api/hairy-cell-leukemia/root',
-  '/api/hairy-cell-leukemia/subjects',
-  '/api/hairy-cell-leukemia/records',
-  '/api/hairy-cell-leukemia/records/review',
-  '/api/hairy-cell-leukemia/trials',
-  '/api/hairy-cell-leukemia/trials/match',
-  '/api/hairy-cell-leukemia/saved-trials',
-  '/api/hairy-cell-leukemia/mineru/status',
-  '/api/hairy-cell-leukemia/mineru/token',
-  '/api/hairy-cell-leukemia/mineru/import',
-  '/api/hairy-cell-leukemia/mineru/verify',
-  '/api/hairy-cell-leukemia/mineru/extract-cloud',
-]
+export { Workbench } from './workbench.js';
+export { createHandler, resolveStatic, checkDataDir, injectTokens } from './server.js';
+export {
+  readBootstrap, readDerivedStatus, bootstrapForExit,
+  filterNonPrivate, buildDashboardSummary, buildExportBundle, buildAgentContext,
+} from './readmodels.js';
+export { openStore, closeStore, migrate, tableNames } from './store.js';
+export { seedDemoData, hasDemoData } from './demo.js';
+export { PLUGIN_ID, API_PREFIX, HOME_DIR, DB_FILE, UI_ENTRY } from '../lib/identity.js';
+export { PANEL, AGENT_PANE, assertPanelConfig } from '../lib/layout.js';
+export { guardStartupApiBase, validateApiBase, buildApiUrl, detectForm } from '../lib/api-base.js';
 
-async function readJsonBody(req, limit = 32 * 1024 * 1024) {
-  let size = 0
-  const chunks = []
-  for await (const chunk of req) {
-    size += chunk.length
-    if (size > limit) { const error = new Error('request body exceeds 32 MB'); error.status = 413; throw error }
-    chunks.push(chunk)
-  }
-  if (!size) return {}
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')) }
-  catch { const error = new Error('invalid JSON body'); error.status = 400; throw error }
+export const name = PLUGIN_ID;
+export const inject = ['webServer', 'connection'];
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+export const PUBLIC_DIR = join(HERE, '..', 'public');
+export const API_BASE_HOSTED = `/api/${API_PREFIX}`;
+
+export function createHostHandler(ctx, workbench) {
+  const services = {
+    version,
+    displayVersion,
+    buildDate,
+    capabilities: ['bootstrap', 'health', 'data-root', 'subjects', 'records', 'trials', 'mineru'],
+    bootstrap: (exit) => workbench.bootstrap(exit),
+    trialMatch: (keyword, opts) => workbench.trialMatch(keyword, opts),
+    dataRoot: () => workbench.dataRoot,
+    setDataRoot: (dir) => workbench.setDataRoot(dir),
+    mineruStatus: () => workbench.mineruStatus(),
+    saveMineruToken: (input) => workbench.saveMineruToken(input),
+    mineruImport: (input) => workbench.mineruImport(input),
+    mineruExtractLocal: (input) => workbench.mineruExtractLocal(input),
+    mineruCloudExtract: (input) => workbench.mineruCloudExtract(input),
+    mineruVerify: (input) => workbench.mineruVerify(input),
+    listSubjects: () => workbench.listSubjects(),
+    createSubject: (input) => workbench.createSubject(input),
+    deleteSubject: (key) => workbench.deleteSubject(key),
+    addRecord: (input) => workbench.addRecord(input),
+  };
+  const inner = createHandler({ apiBase: API_BASE_HOSTED, publicDir: PUBLIC_DIR, services });
+  return (req, res) => {
+    if (ctx) {
+      const send = (status, body) => {
+        res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        res.end(JSON.stringify(body));
+      };
+      if (typeof ctx.connection?.requestRejection !== 'function') {
+        return send(503, { error: 'connection authentication capability unavailable' });
+      }
+      const rejection = ctx.connection.requestRejection(req);
+      if (rejection !== undefined) return send(rejection, { error: 'Authentication required' });
+    }
+    return inner(req, res);
+  };
 }
 
 export function apply(ctx, config = {}) {
-  if (!ctx.webServer?.register) throw new Error('Desktop webServer.register is unavailable')
-  if (!config.root) throw new Error('hairy-cell-leukemia config.root is required')
-  const api = createWorkbenchApi(createWorkbenchStore(config.root))
-  const handler = async (req, res) => {
-    const send = (status, body) => {
-      res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-      res.end(JSON.stringify(body))
-    }
-    if (typeof ctx.connection?.requestRejection !== 'function') return send(503, { error: 'connection_auth_unavailable' })
-    const rejection = ctx.connection.requestRejection(req)
-    if (rejection !== undefined) return send(rejection, { error: 'authentication_required' })
-    try {
-      const method = req.method || 'GET'
-      const pathname = new URL(req.url || '/', 'http://localhost').pathname
-      const search = new URL(req.url || '/', 'http://localhost').search.slice(1)
-      const body = method === 'POST' ? await readJsonBody(req) : {}
-      const result = await api({ method, pathname, search, body })
-      return send(result.status, result.body)
-    } catch (error) {
-      const status = error.status || 400
-      return send(status, { error: status === 413 ? 'body_too_large' : status === 400 ? 'invalid_request' : 'internal_error', message: error.message })
-    }
+  if (!ctx.webServer?.register) throw new Error('Desktop webServer.register is unavailable');
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: `/api/${API_PREFIX}/health`,
+    handler(req, res) {
+      const send = (status, body) => {
+        res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        res.end(JSON.stringify(body));
+      };
+      if (typeof ctx.connection?.requestRejection !== 'function') {
+        return send(503, { error: 'connection authentication capability unavailable' });
+      }
+      const rejection = ctx.connection.requestRejection(req);
+      if (rejection !== undefined) return send(rejection, { error: 'Authentication required' });
+      if (req.method !== 'GET') return send(405, { error: 'Method not allowed' });
+      send(200, { ok: true, version, apiVersion: 'v1', capabilities: ['health', 'bootstrap', 'subjects', 'records', 'trials'], rootConfigured: Boolean(config?.root) });
+    },
+  }), `${API_PREFIX} health`);
+
+  const root = config?.root;
+  if (typeof root !== 'string' || root.trim() === '') {
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact',
+      path: `${API_BASE_HOSTED}/health`,
+      handler(req, res) {
+        res.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        res.end(JSON.stringify({ error: 'root not configured' }));
+      },
+    }), `${API_PREFIX} unconfigured health`);
+    return;
   }
-  ctx.effect(() => {
-    const disposers = routes.map(path => ctx.webServer.register({ kind: 'exact', path, handler }))
-    for (const file of UI_FILES) {
-      const path = file === 'index.html' ? UI_ENTRY : `${UI_ENTRY}${file}`
-      const mime = file.endsWith('.css') ? 'text/css; charset=utf-8' : file.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8'
-      disposers.push(ctx.webServer.register({ kind: 'exact', path, handler(req, res) {
-        if (typeof ctx.connection?.requestRejection !== 'function') { res.writeHead(503).end('connection authentication unavailable'); return }
-        const rejection = ctx.connection.requestRejection(req)
-        if (rejection !== undefined) { res.writeHead(rejection).end('authentication required'); return }
-        if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return }
-        try {
-          const content = readFileSync(new URL(`../public/${file}`, import.meta.url))
-          res.writeHead(200, { 'content-type': mime, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
-          res.end(req.method === 'HEAD' ? undefined : content)
-        } catch { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('UI asset unavailable') }
-      } }))
-    }
-    return () => disposers.forEach(dispose => dispose?.())
-  }, 'hairy-cell-leukemia API and UI')
+
+  const workbench = new Workbench({ root });
+  workbench.open();
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'prefix',
+    path: API_BASE_HOSTED,
+    handler: createHostHandler(ctx, workbench),
+  }), `${API_PREFIX} hosted`);
 }
+
+export const Config = Schema.object({
+  root: Schema.string().required(),
+});

@@ -1,4 +1,0 @@
-{"source":"chinadrugtrials","status":"DENIED","attempted":true,"count":0,"reasonCode":"CHINADRUGTRIALS_NO_RESULT_TABLE","explanation":"ChinaDrugTrials 未返回结果表格与分页信息，无法确认本次检索是否真正执行；通常是会话失效、被限流或返回了中间页面。"}
-{"source":"chictr_online","status":"FAILED","attempted":true,"count":0,"reasonCode":"UPSTREAM_MCP_FAILED","explanation":"无法调用上游 MCP 工具 search_trials：MCP error -32000: Connection closed"}
-{"source":"ctv","status":"FAILED","attempted":true,"count":0,"reasonCode":"UPSTREAM_UNKNOWN_ERROR","explanation":"search_studies 上游返回错误：UNKNOWN"}
-{"source":"ictrp","status":"FAILED","attempted":true,"count":0,"reasonCode":"UPSTREAM_UNKNOWN_ERROR","explanation":"ictrp_search 上游返回错误：上游工具返回 isError，但未提供错误详情。"}
