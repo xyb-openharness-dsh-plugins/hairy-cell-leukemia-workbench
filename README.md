@@ -2,7 +2,7 @@
 
 毛细胞白血病患者本机病程资料与复诊准备工作台，按来源整理检查、治疗经历、症状自述与待问问题；不作诊断或治疗建议。
 
-这是接入骨架，尚未实现真实业务。初始化后先将 [项目设计提示词](docs/DESIGN-PROMPT.md) 交给当前Agent；它应展示实际路径并以已有用户/场景/流程素材对齐设计者、研究与取舍原则。癌种项目另有 [完整专用提示词](prompts/NEW-CANCER-WORKBENCH.md)。需求见 [BRIEF](docs/BRIEF.md)，规格见 [SPEC](docs/SPEC.md)，任务见 [TASKS](docs/TASKS.md)；先读 [AGENTS](AGENTS.md)。CLI输出交接与首问，实际对话由Agent接续。
+这是正在实现的 M0–M9 工作台。当前有 M2 HTML 原型与首轮 SQLite/API 功能；全周期仍未完成，试验通道查询失败，临床闭环和 MinerU 尚未接完。请阅读 [PROGRESS](PROGRESS.md) 与 [MILESTONE-EVIDENCE](docs/MILESTONE-EVIDENCE.md) 了解验证边界。癌种项目的设计合同见 [完整专用提示词](prompts/NEW-CANCER-WORKBENCH.md)；需求见 [DEV-REQUIREMENTS](docs/DEV-REQUIREMENTS.md)，规格见 [SPEC](docs/SPEC.md)，设计路径见 [DESIGN-PROMPT](docs/DESIGN-PROMPT.md)。
 
 ## 开发顺序
 
@@ -10,9 +10,10 @@
 
 ## 当前能力
 
-- 一个 DSH 工作台注册、认证的健康接口、版本展示与标准/大字切换。
-- 已明确选择布局：business-first。business-first 使用 customFrame；模板不创建会话或复制聊天。需要 AI 协助时按官方合同接入原生 conversation 和会话管理。
-- 无业务数据库、无演示患者、无真实密钥；所有业务页按确认 spec 逐项实现。
+- DSH `customFrame` 外壳通过 `UI_ENTRY=/api/hairy-cell-leukemia/ui/` 加载随包 HTML；右侧 AI 面板使用宿主原生 conversation。
+- SQLite v1 schema、配置目录接口、subject 创建和八类 records API 已有本地代码及测试；演示 subject 标记只读。
+- 工作区示例页面仅含合成内容。真实患者/临床审核尚未进行；M4 搜索的四个来源终态均为 DENIED/FAILED，0 个来源成功查过、0 条结果，不代表没有相关试验。
+- MinerU 六部件和临床试验四段闭环仍在开发，不能当作可用功能。
 
 ## 开发与本地验收
 
@@ -20,6 +21,9 @@
 
 ```bash
 npm install
+npm run build:version
+node scripts/build-client.mjs
+npm run build:public
 npm run check
 npm run pack:check
 npm pack

@@ -54,3 +54,19 @@ SQLite 或 JSON 的实际运行条件与备选方案：...
 领域实体/证据/主体/状态/版本是稳定核心；UI通过命令用例写入和版本化读模型读取。不能按Tab复制事实或把整页state当业务存储。列出：页面拆合/移位、流程先后改变、新增普通指标、来源更正、候选→接受、未知字段/枚举、隐私派生与快照失效时需要改哪层、是否迁移、兼容/恢复方式。
 
 HTML确认前是候选模型/模拟adapter，确认对应模块后复核并落实生产schema/API；仅布局/字段顺序变化不能迫使用户清库。JSON扩展有类型/schema/version/上限，核心关系保留外键与约束；写入有revision/幂等/事务。记录真实迁移/并发/故障证据，未执行标未验证。
+# HCL SQLite schema · M3 implementation candidate
+
+The canonical initial migration is `schema/0001_initial.sql` (SHA-256 `fb8dc56e64fd8ae6ab9341728c14ce604b59f6d8ba1536390961847c1edf3949`). It runs transactionally and records version 1 in `schema_migrations`. Stable subject IDs own all `records`, `documents`, and `saved_trial` rows. UI route names are projections only and do not become schema entities.
+
+| Entity | Stable ID / relation | Key fields | State and constraints |
+| --- | --- | --- | --- |
+| subject | UUID; parent of records/documents/saved trials | `display_name`, `is_demo`, `created_at` | `is_demo` is 0/1; synthetic seed is marked 1; user-created rows are 0 |
+| record | UUID; `subject_id` FK | `kind`, `occurred_at`, `title`, `content`, `source_ref`, `review_state` | Eight record kinds; `unreviewed/confirmed/conflict`; subject deletion cascades |
+| document | UUID; `subject_id` FK | relative path, SHA-256, MIME, original name | Per-subject hash unique; original remains source of truth |
+| trial snapshot | UUID | source, terminal status, snapshot date, counts, source hash, honesty note | `READY/FAILED/NEEDS_SETUP`; failed sources are not queried successes |
+| trial | source ID under snapshot | title, status, phase, conditions, locations, criteria | Unique by snapshot and source ID |
+| saved trial | subject + trial composite key | created time | Duplicate save is rejected/idempotent at API layer |
+| import candidate | UUID; subject/document FK | field, value, excerpt, `in_use`, state | Candidate defaults `in_use=0`; review required before record insertion |
+| app setting | key | data-root and update time | User-selected root persists outside prototype state |
+
+Migration is wired through `lib/workbench-store.js`; service/API integration and UI flows are incomplete. Schema fields are implementation defaults and remain subject to morning review; no real patient data is included.

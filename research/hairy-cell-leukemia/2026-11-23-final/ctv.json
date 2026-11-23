@@ -1,0 +1,25 @@
+{
+  "status": {
+    "sourceId": "ctv",
+    "sourceLabel": "ClinicalTrials.gov（CTV 本地索引）",
+    "state": "FAILED",
+    "reasonCode": "UPSTREAM_UNKNOWN_ERROR",
+    "explanation": "search_studies 上游返回错误：UNKNOWN",
+    "attempted": true,
+    "elapsedMs": 239,
+    "freshness": {
+      "kind": "local_index",
+      "staleAfterDays": 30
+    },
+    "coverage": {
+      "scope": "本地全文索引；未同步的记录不可见。",
+      "zeroResultMeaning": "仅表示本地 SQLite/FTS 索引未命中，不代表 ClinicalTrials.gov 上不存在该试验。",
+      "indexOrArchiveOnly": true
+    },
+    "completeness": {
+      "isLowerBound": false,
+      "warnings": []
+    }
+  },
+  "records": []
+}

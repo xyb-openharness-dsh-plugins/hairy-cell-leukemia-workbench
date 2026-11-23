@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "1.0",
+  "queryDate": "2026-11-23",
+  "dataCutoff": null,
+  "dataCutoffNote": "上游未返回统一数据截止日；本日期仅为实际检索日期，不代表各源数据更新到此日。",
+  "query": "毛细胞白血病 OR hairy cell leukemia",
+  "recordCount": 0,
+  "dbCount": 0,
+  "sourceStatusRows": 4,
+  "files": {
+    "trials-2026.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "trials.sqlite": {
+      "sha256": "5d6c33d2e8cf35b1da07a6c7a02b0c4d4d5ca555fb28b535a438ceab0c58a7e9"
+    }
+  }
+}

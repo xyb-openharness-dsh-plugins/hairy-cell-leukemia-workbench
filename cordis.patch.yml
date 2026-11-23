@@ -1,3 +1,5 @@
 - insert:
     - id: hairy-cell-leukemia-main
       name: "@xyb-community/hairy-cell-leukemia-workbench"
+      config:
+        root: !!js dshHomePath('hairy-cell-leukemia')

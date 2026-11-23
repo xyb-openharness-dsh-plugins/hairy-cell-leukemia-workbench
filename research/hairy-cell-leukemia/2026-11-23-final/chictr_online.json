@@ -1,0 +1,26 @@
+{
+  "status": {
+    "sourceId": "chictr_online",
+    "sourceLabel": "ChiCTR 在线",
+    "state": "FAILED",
+    "reasonCode": "UPSTREAM_MCP_FAILED",
+    "explanation": "无法调用上游 MCP 工具 search_trials：MCP error -32000: Connection closed",
+    "attempted": true,
+    "elapsedMs": 1011,
+    "freshness": {
+      "kind": "cached_network",
+      "staleAfterDays": 7
+    },
+    "coverage": {
+      "scope": "在线查询，受 WAF、会话有效期与限流约束。",
+      "zeroResultMeaning": "仅表示本次在线查询无命中；结果依赖短期会话与缓存。",
+      "indexOrArchiveOnly": false
+    },
+    "completeness": {
+      "isLowerBound": false,
+      "warnings": []
+    },
+    "fixHint": "确认该上游服务已安装并可通过 doctor 检查。"
+  },
+  "records": []
+}

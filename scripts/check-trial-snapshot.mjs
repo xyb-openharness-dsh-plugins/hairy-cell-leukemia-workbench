@@ -36,8 +36,8 @@ async function findSnapshots(dir) {
  for(const entry of entries){
   if(!entry.isDirectory()||entry.name==='node_modules'||entry.name.startsWith('.'))continue
   const child=join(dir,entry.name)
-  if(entry.name==='research') found.push(...await findSnapshots(child))
-  else if(await isSnapshotDirectory(child))found.push(child)
+  if(await isSnapshotDirectory(child)) found.push(child)
+  else found.push(...await findSnapshots(child))
  }
  return found
 }

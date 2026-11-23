@@ -19,3 +19,16 @@
 - 整页视图探针：`node scripts/probe-page-view.mjs --url http://127.0.0.1:8128/prototypes/v0.2/index.html` → EXIT=0，13/13；自测 → EXIT=0，A1/A9/A10 三个注入缺陷全部报红。
 - 路由探针：`node scripts/probe-hairy-cell-leukemia-m2.mjs --url http://127.0.0.1:8128/prototypes/v0.2/index.html` → EXIT=0，9/9，7/7 transitions；自测 → EXIT=0，移除资料箱入口时 M2-ROUTES 报红。
 - 待审：0 患者访谈、0 临床复核，0 用户确认；无真实试验池、无真实档案写库、无真实目录挂载、无真实 DSH session；T2 全仓范围覆写待晨审追认。原型不等于业务完工。
+
+## M3/M4 初始实现证据（进行中，未通过硬门禁）
+
+- M3：建立 canonical SQLite v1 migration `schema/0001_initial.sql`（SHA-256 `fb8dc56e64fd8ae6ab9341728c14ce604b59f6d8ba1536390961847c1edf3949`）、共享 API module、DSH 注册服务与开发服务器入口；客户端已接真实目录 picker、subject 创建/切换与 8 类记录写入。测试 `test/workbench-store.test.mjs` 验证 8 类 API 落库、demo 只读、主体隔离及 root 重开持久化；`check-data-dir` / `check-patient-create` 通过。仍未通过 M3 全链路：DSH 真宿主和 dev-server HTTP 路径未实测，产品公开包构建 `migrate-public` 仍失败于旧病种替换点。
+- M4：`scripts/fetch-hairy-cell-leukemia-trials-2026.mjs` 通过本机统一试验 MCP stdio initialize / initialized / `get_source_status` / `search_trials` 完成诊断与两次尝试。`get_source_status` 只证明 4 个适配入口 READY，不等于结果检索成功。最终快照 `research/hairy-cell-leukemia/2026-11-23-final/`：attempted=4，SUCCESS/NO_RESULTS=0，实际查过通道=0，返回 records=0；状态：chinadrugtrials DENIED/CHINADRUGTRIALS_NO_RESULT_TABLE；chictr_online FAILED/UPSTREAM_MCP_FAILED；ctv FAILED/UPSTREAM_UNKNOWN_ERROR；ictrp FAILED/UPSTREAM_UNKNOWN_ERROR。不能得出“无相关研究”。含 manifest、逐来源 JSON、完整 MCP response、`trials-2026.jsonl`、`trials.sqlite`、`source-status.json`、README；cutoff 日期未由上游返回，2026-11-23 仅代表检索日。`check-trial-snapshot.mjs research/hairy-cell-leukemia/2026-11-23-final` → EXIT=0，一致性计数 JSONL=0 / SQLite=0 / source status=4。
+- M4 状态：研究发现不足，不可为可用临床候选池；重跑后上游终态未改变。页面必须明示 4 个失败通道，不得将失败计为已查或展示匹配百分数。
+
+## D3 原子修复：HCL public UI 构建与入口（2026-11-23）
+
+- 构建：`npm run build:version && node scripts/build-client.mjs && npm run build:public` → EXIT=0；版本 v0.1.1；public 白名单 13 文件；`SHOW_STYLE_PICKER=false` 在构建产物内生效。`scripts/migrate-public.mjs --self-test` → 6/6（单项结果）。
+- 接线：DSH 主服务提供 `/api/hairy-cell-leukemia/ui/` 及白名单静态文件；客户端 `UI_ENTRY` 指向同一路径；`data-ui.js` 接入原型页面。`npm run pack:check` 与真实 DSH HTTP iframe 尚待单独验证。
+- 静态验证：`check-workbench-package` `staticPass=true/errors=[]`；`check-ui-parity` 通过；`check-agent-pane-contract` pass；`check-derivative-leftovers` 65 文件/25 词表、0 命中；快照一致性通过（1 snapshot，JSONL=0、SQLite=0、sourceStatuses=4）。
+- 边界：以上不代表完整 `npm run check` 全绿、DSH Desktop 实机通过或临床功能闭环；患者访谈=0、临床复核=0。

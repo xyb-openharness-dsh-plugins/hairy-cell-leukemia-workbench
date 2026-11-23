@@ -28,3 +28,10 @@
 8. 医学来源优先中国 2023 HCL 指南、NCI PDQ 与官方登记；治疗阈值和临床解释待临床审核，不进入产品建议。
 9. 预计全周期 token 消耗 80k–140k；这是规划估算，不是实际用量。运行环境未提供剩余配额或实际模型用量接口；实际型号、余量与总量标“未取得”。
 10. HCL 为 T2 的全仓 M0–M9 范围扩展待组织维护者追认；Issue #107 已由机器人标记 claimed 并指派。
+
+## 六、M3/M4 当前实现与证据边界（2026-11-23）
+
+- public UI 入口固定为 `/api/hairy-cell-leukemia/ui/`，由 DSH `webServer` exact 路由从随包 `public/` 白名单读取；客户端 `UI_ENTRY` 与服务端路由必须保持同源。
+- 数据根和 subject/record REST API 经 `createWorkbenchApi` 在 DSH 与开发服务共用；SQLite schema 为 `schema/0001_initial.sql`，revision 1。DSH profile、HTTP 静态资源及 Desktop 实机仍待验收。
+- 临床快照目录 `research/hairy-cell-leukemia/2026-11-23-final/` 的 query date 为 2026-11-23；未获得统一 upstream cutoff。4 个终态均为 DENIED/FAILED，查询覆盖数是 0，结果 0 不解释为无研究。
+- Migrate-public 构建产物暂定按钮 C/keycap 视觉，`SHOW_STYLE_PICKER=false` 在构建后生效，公开产物不得包含 picker DOM；实际对照由 `scripts/check-ui-parity.mjs` 和 build 复核。
