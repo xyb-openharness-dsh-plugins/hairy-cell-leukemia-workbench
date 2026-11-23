@@ -1,15 +1,16 @@
 # PROGRESS · hairy-cell-leukemia-workbench
 
-- 当前里程碑：M2、M3/M4、临床链已推送；MinerU 本机导入切片已完成 E2E，M9 starter gate 回流已本地提交；D1全量与D2/D4待复核。
+- 当前里程碑：M2、M3/M4、临床链、MinerU本机切片已推送；M9 starter gate 已本地回流；D1已跑完（仅primer L13红），D4装机层1/1，D2独立复审中。
 - 已完成：Issue #107 已 `claimed`；组织私有仓已创建；使用 starter `scripts/init.mjs` 从干净配置生成 275 文件；创建九件文档草案并登记 M0 失败边界。
 - 已验证：M0 基线 `npm run check` JSON 中 `staticPass=true`、`errors=[]`；整体 EXIT=1（真实配置目录三项失败，属于未完业务闸门并单独追踪）。M2 在本仓原型地址完成 7 条路由交互 7/7、疾病概要 10/10、整页视图 13/13；三个探针的自测均能注入报红。M2 仅为交互原型，不代表可用产品。
-- 未完成：M1 临床审核与菜单相似率、G1；DSH 实机；MinerU PDF/图像云上传/轮询与客户端实测；D2独立审计与D4装机核验。
+- 未完成：M1 临床审核与菜单相似率、G1；DSH Desktop 重开后的UI点击；MinerU PDF/图像云上传/轮询；D2独立复审结果。
 - 已验证（M3/M4 局部）：真实 SQLite store/API 与配置目录/患者入口已接进 DSH 客户端源码；8 类记录逐项 API 落库、档案隔离、demo 写保护的本机测试通过；check-data-dir、check-patient-create、snapshot、agent-pane 通过。M4 逐源快照保存 4 个失败终态，实际查过来源 0、记录 0，不能推断无研究。
 - 已修复构建：HCL 白名单 `migrate-public` 生成 13 个 public 文件；构建期 `SHOW_STYLE_PICKER=false`。`build:version → build-client → build:public` 成功；package 静态检查、UI parity、面板契约、残留与快照检查通过。
 - 临床四段链：API/UI 接入本机 `trials`/`saved_trial`，关键词/状态/阶段/地区过滤；GET 返回全表 `total`、返回数、2026-11-23 快照日、逐来源终态与 `honestyNote`；匹配仅对用户已核实记录与结构化条件做字面比较，待确认不计为符合，`compared<2` 无百分比，四档状态和证据链按行返回；这不构成入组判断。收藏按档案隔离。
 - MinerU：v2 migration 新增 import_batches/metric_defs/lab_results/import_conflicts；Token 写在插件 config root `secrets/mineru-token`，目录 0700、文件 0600，只回显后4位；TXT/MD/CSV 原件登记与本机抽取候选默认 in_use=0；人工核对后写入 lab_results，重复键转 conflicts；云无 Token 401/UNAUTHORIZED，当前不提供 PDF/图像云端成功路径。
 - 定向验证通过：`npm test` 6/6；`check-trial-chain` / `check-trial-matching` 通过；HTTP 临时 dev-server UI=200、trial total/returned=0/0、sources=4 且 failed/denied=4、match total/rows=0/0、saved GET=200。M2 路由 9/9、概要 10/10、整页视图 13/13。
 - D1/Starter：MinerU API 本机配置 E2E UI 200；TXT/MD/CSV 各1候选；CSV核实→confirmed，重复→conflict；Token mask 后4位、0600；云Token不存在时 401。Starter M9 commit `dc3cc8f`（仅本地）将 matching gate 默认生成+执行，`check-starter` 266 files PASS，模板自测11/11，starter npm test 74/74，临时新项目初始化验证PASS。
-- 未完成：MinerU云链、DSH Desktop/配置目录实机、D2/D4；D1完整自检链仍待跑，primer-link L13 当前因不支持的排序口径失败。
-- 下一步：跑D1全链并修可修项；审核与装机按父控流程进行。
+- D1：`npm test` 7/7；`npm run audit` 40/40；七门禁与 agent-pane `--self-test` 均拦截注入缺陷；`pack:check` 75文件；M2/primer/page-view目标探针9/9、10/10、13/13，自测均命中注入红。完整 `npm run check` 唯一失败为 primer-links L13 的 HCL 治疗排序口径，不改断言。
+- D4：tarball v0.1.4 已安装目标 `harness/profiles/web`；bundle 登记 96 个；starter `check-profile --profile … --only hairy-cell-leukemia` → 1/1。Desktop 未重启；安装命令的 EBADENGINE 警告不影响 npm exit=0，且 UI 人工点击仍未验证。
+- 下一步：等待D2只读复审；之后按清单修复并重跑受影响门禁，MinerU云链仍需授权Token和可测服务。
 - 阻塞/边界：T2 全仓范围待追认；临床审核 0、患者访谈 0；M7 Release/M8 PR 冻结；不关闭或重启 Desktop。

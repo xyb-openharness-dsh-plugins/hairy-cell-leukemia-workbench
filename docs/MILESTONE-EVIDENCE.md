@@ -55,3 +55,17 @@
 
 - Starter commit `dc3cc8f`：初始化器默认生成 `check-trial-matching.mjs` 并集成 npm check；check-starter 校验模板和链路；新增 `trial-matching-gate-integration.test.mjs`。
 - 验证：`check-starter` 266 files / PASS；模板 `--self-test` 11/11；Starter `npm test` 74/74；临时配置净起盘后确认脚本生成、默认命令集成并自测通过。远端未推送。
+
+## D1 全量自检（2026-11-23）
+
+- `npm run check`：除 `check-primer-links` L13 外，其余 check 链通过；唯一失败为模板要求的治疗景观排序语句与 HCL 无一般认可 staging 的来源事实冲突。四段患者安全免责声明已加入；没有改断言或哈希。
+- `npm test`：7/7；`npm run audit`：40/40，0 失败、0 待人工；`npm run pack:check`：75 文件，版本 v0.1.4。
+- 七门禁 `--self-test`：data-dir badFails=4/goodPass；trial-chain 正反例 PASS；patient-create 4项反例均抓取；trial-snapshot badFails=7；trial-matching self-test 11/11；placeholder-free 注入占位符被抓；derivative-leftovers 反例与元断言 PASS。Agent-pane self-test 8条反例均抓取。
+- 目标原型探针：M2 routes 9/9、transitions 7/7；disease-primer 10/10；page-view 13/13。三套 probe self-test 都注入了设计缺陷并正确报红。
+
+## D4 装机层核验（2026-11-23）
+
+- Profile package 与 lockfile 在安装前备份；`.tgz` 通过绝对路径和 `--legacy-peer-deps` 安装，v0.1.4 登记进 `dsh.profile.bundles`，bundle 总数 96。
+- Starter `check-profile --profile <harness/profiles/web> --only hairy-cell-leukemia` → 1/1 PASS。
+- npm install EXIT=0；提示现有 `dsh-xdpool`/`nanoid` 对 Node 23.6.1 的 EBADENGINE warning；审计提示 profile 现有 high findings（未运行 fix）。
+- 按要求未关闭/重启 DSH Desktop；所以真实 UI 加载、AI 对话、目录、新建档案与 MinerU 的鼠标点验都未验证。
