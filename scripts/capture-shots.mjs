@@ -118,6 +118,8 @@ async function main() {
         location.hash = '#overview';
         app.render();
       }
+      const el = document.querySelector('.overview-grid') || document.querySelector('.chart-container');
+      if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' });
     });
     await wait(300);
     await shot('03-onechart-spline-A.png');

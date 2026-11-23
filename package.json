@@ -1,6 +1,6 @@
 {
   "name": "@xyb-community/hairy-cell-leukemia-workbench",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "毛细胞白血病患者本机病程资料与复诊准备工作台，按来源整理检查、治疗经历、症状自述与待问问题；不作诊断或治疗建议。",
   "private": true,
   "type": "module",

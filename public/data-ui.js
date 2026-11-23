@@ -15,11 +15,11 @@
   const el = (tag, attrs = {}, text = '') => { const node = document.createElement(tag); for (const [key, value] of Object.entries(attrs)) { if (key.startsWith('aria-') || key.startsWith('data-')) node.setAttribute(key, value); else node[key] = value } if (text) node.textContent = text; return node }
   async function load() {
     try { await request('health') } catch { return }
-    const main = document.querySelector('#main')
-    if (!main || main.querySelector('#hcl-record-workspace')) return
+    const mount = document.querySelector('#hcl-backend-data-mount')
+    if (!mount || mount.querySelector('#hcl-record-workspace')) return
     const panel = el('section', { id: 'hcl-record-workspace', className: 'card info-card' })
-    panel.innerHTML = '<h2>我的本机档案</h2><p>演示资料只供看界面；新建档案及记录会写入 SQLite。</p><div data-hcl-subjects></div><div data-hcl-records></div>'
-    main.prepend(panel)
+    panel.innerHTML = '<div class="card-head"><h2>我的本机档案与记录管理</h2><span class="status-pill"><span class="status-dot"></span><span>已连接 SQLite 本地库</span></span></div><p style="font-size:12.5px;color:var(--muted);margin:0 0 14px;">演示资料只供看界面；新建档案及专科记录会真实持久化写入 SQLite。</p><div data-hcl-subjects class="hcl-subject-toolbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;"></div><div data-hcl-records></div>'
+    mount.appendChild(panel)
     await renderSubjects(panel)
   }
   async function renderSubjects(panel) {
@@ -223,7 +223,7 @@
     try { await request('root', { method: 'POST', body: JSON.stringify({ dir: event.data.dir }) }) }
     catch (error) { const panel = document.querySelector('#hcl-record-workspace'); if (panel) panel.setAttribute('data-directory-error', error.message) }
   })
-  const observer = new MutationObserver(() => { if (document.querySelector('#main')) void load(); const workspace = document.querySelector('#trial-workspace'); if (workspace !== trialWorkspace) { trialWorkspace = null; void renderTrials(workspace) }; const mineru=document.querySelector('#mineru-panel'); if(mineru!==mineruPanel){mineruPanel=null;void loadMineru(mineru)} })
+  const observer = new MutationObserver(() => { if (document.querySelector('#hcl-backend-data-mount')) void load(); const workspace = document.querySelector('#trial-workspace'); if (workspace !== trialWorkspace) { trialWorkspace = null; void renderTrials(workspace) }; const mineru=document.querySelector('#mineru-panel'); if(mineru!==mineruPanel){mineruPanel=null;void loadMineru(mineru)} })
   observer.observe(document.documentElement, { childList: true, subtree: true })
   document.addEventListener('DOMContentLoaded', () => void load())
 })()

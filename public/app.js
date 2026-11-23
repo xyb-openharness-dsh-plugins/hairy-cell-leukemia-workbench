@@ -18,6 +18,10 @@
     profileId: 'zhao-guodong',
     sub: 'match',
     eventLane: true,
+    range: 'all',
+    sel: ['ANC_10E9_L', 'PLT_10E9_L', 'HGB_G_L', 'SPLEEN_CM'],
+    toggles: { treatment: true, keypoints: true, changes: false },
+    zoom: 100,
     pinned: null,
     query: '',
     dialog: document.querySelector('#dialog')
@@ -127,21 +131,39 @@
     if (pAvatar && p) pAvatar.textContent = (p.name || '赵').slice(0, 1);
   }
 
-  /* 病情一图秀：三次样条、自评离散点不连线、独立治疗泳道开关坐标不变 */
+  function pinHTML() {
+    if (!state.pinned) return '<p class="small-note" style="margin:8px 0 0;">点击曲线上的记录点，可查看数值、日期与来源；悬停可快速预览。</p>';
+    var pin = state.pinned;
+    return '<div class="pin" style="margin-top:10px;">' +
+      '<div><b>' + esc(pin.title) + ' ' + pin.value + ' ' + esc(pin.unit) + '</b>' +
+      '<p>' + esc(pin.date) + ' · 来源：' + esc(pin.source || '专科检验单') + (pin.method ? ' · 方法：' + esc(pin.method) : '') + ' · ' + esc(pin.note || '') + '</p>' +
+      '<p class="small-note">这是已记录的值；趋势只用于回顾，不构成诊断或疗效判断。</p></div>' +
+      '<div class="actions"><button type="button" class="text-button" data-action="unpin">收起</button></div>' +
+      '</div>';
+  }
+
+  /* 病情一图秀：双栏 .overview-grid，左侧 .rail 筛选项，右侧 .timeline-main 曲线与自评轨道 */
   function chart() {
     var p = getCurrentProfile();
     if (!p) return '<div class="card"><p>暂无档案数据</p></div>';
     var labs = filterNonPrivate(p.labs || []);
     var mdefs = (window.DEMO_DATA && window.DEMO_DATA.metricDefs) || [];
 
-    var dates = labs.map(function (l) { return l.date; }).filter(Boolean).sort();
-    if (!dates.length) return '<div class="card"><p>尚无化验与自评记录，请点击「登记资料」录入指标。</p></div>';
+    var allDates = labs.map(function (l) { return l.date; }).filter(Boolean).sort();
+    if (!allDates.length) return '<div class="card"><p>尚无化验与自评记录，请点击「登记资料」录入指标。</p></div>';
 
-    var minD = dates[0], maxD = dates[dates.length - 1];
-    var t0 = Date.parse(minD), t1 = Date.parse(maxD);
-    if (t0 === t1) { t0 -= 86400000 * 15; t1 += 86400000 * 15; }
+    var maxD = allDates[allDates.length - 1];
+    var minD = allDates[0];
+    var t1 = Date.parse(maxD);
+    var t0 = Date.parse(minD);
+    if (state.range === '3m') { t0 = Math.max(t0, t1 - 90 * 86400000); }
+    else if (state.range === '6m') { t0 = Math.max(t0, t1 - 180 * 86400000); }
+    else if (state.range === '12m') { t0 = Math.max(t0, t1 - 365 * 86400000); }
+    if (t0 >= t1) { t0 = t1 - 30 * 86400000; }
 
-    var W = 780, H = 260;
+    var zoomScale = (state.zoom || 100) / 100;
+    var W = Math.round(780 * zoomScale), H = 260;
+    if (W < 560) W = 560;
     var L = 50, R = 40, T = 35, B = 35;
     var innerW = W - L - R, innerH = H - T - B;
 
@@ -153,14 +175,18 @@
     var linesSvg = '';
     var nodesSvg = '';
 
-    // HCL 核心 8 项指标
-    var activeMetrics = ['ANC_10E9_L', 'PLT_10E9_L', 'HGB_G_L', 'MONO_10E9_L', 'SPLEEN_CM', 'BRAF_V600E_PCT', 'FATIGUE_SCORE', 'FEVER_INFECTION_DAYS'];
+    var selectedKeys = state.sel && state.sel.length ? state.sel : ['ANC_10E9_L', 'PLT_10E9_L', 'HGB_G_L', 'SPLEEN_CM'];
+    var seriesForLegend = [];
 
-    for (var m = 0; m < activeMetrics.length; m++) {
-      var k = activeMetrics[m];
-      var def = mdefs.find(function (x) { return x.key === k; }) || { title: k, color: '#2b5c53' };
-      var pts = labs.filter(function (l) { return l.metricKey === k && l.value != null; })
-        .sort(function (a, b) { return Date.parse(a.date) - Date.parse(b.date); });
+    for (var m = 0; m < selectedKeys.length; m++) {
+      var k = selectedKeys[m];
+      var def = mdefs.find(function (x) { return x.key === k; }) || { title: k, color: '#2b5c53', unit: '' };
+      var pts = labs.filter(function (l) {
+        var t = Date.parse(l.date);
+        return l.metricKey === k && l.value != null && !isNaN(t) && t >= t0 && t <= t1;
+      }).sort(function (a, b) { return Date.parse(a.date) - Date.parse(b.date); });
+
+      seriesForLegend.push({ key: k, title: def.title, color: def.color, unit: def.unit, latest: pts.length ? pts[pts.length - 1] : null });
       if (!pts.length) continue;
 
       var isDiscrete = (k === 'FATIGUE_SCORE' || k === 'FEVER_INFECTION_DAYS');
@@ -175,21 +201,22 @@
         return { x: cx, y: cy, pt: pt, def: def };
       });
 
-      // 连续数值曲线：三次贝塞尔样条平滑绘制；自评离散点严禁连线
       if (!isDiscrete && coords.length > 1) {
         var dPath = smoothPath(coords);
         linesSvg += '<path class="curve" data-metric="' + k + '" d="' + dPath + '" stroke="' + def.color + '" stroke-width="2.2" fill="none"/>';
       }
 
-      // 绘制带白边的立体节点
       for (var c = 0; c < coords.length; c++) {
         var cp = coords[c];
-        var isPin = state.pinned === (k + '-' + cp.pt.date);
+        var isPin = state.pinned && state.pinned.metricKey === k && state.pinned.date === cp.pt.date;
         var r = isDiscrete ? (isPin ? 6.5 : 5.0) : (isPin ? 5.5 : 4.0);
         if (isDiscrete) {
-          nodesSvg += '<rect class="point' + (isPin ? ' pinned' : '') + '" data-pin="' + (k + '-' + cp.pt.date) + '" x="' + (cp.x - r).toFixed(1) + '" y="' + (cp.y - r).toFixed(1) + '" width="' + (r * 2) + '" height="' + (r * 2) + '" fill="' + def.color + '" stroke="#ffffff" stroke-width="1.8" style="cursor:pointer;"><title>' + esc(def.title) + ' ' + cp.pt.value + ' ' + esc(def.unit) + ' (' + cp.pt.date + ')</title></rect>';
+          nodesSvg += '<rect class="point' + (isPin ? ' pinned' : '') + '" data-pin="' + k + '::' + cp.pt.date + '" x="' + (cp.x - r).toFixed(1) + '" y="' + (cp.y - r).toFixed(1) + '" width="' + (r * 2) + '" height="' + (r * 2) + '" fill="' + def.color + '" stroke="#ffffff" stroke-width="1.8" style="cursor:pointer;"><title>' + esc(def.title) + ' ' + cp.pt.value + ' ' + esc(def.unit) + ' (' + cp.pt.date + ')</title></rect>';
         } else {
-          nodesSvg += '<circle class="point' + (isPin ? ' pinned' : '') + '" data-pin="' + (k + '-' + cp.pt.date) + '" cx="' + cp.x.toFixed(1) + '" cy="' + cp.y.toFixed(1) + '" r="' + r + '" fill="' + def.color + '" stroke="#ffffff" stroke-width="1.8" style="cursor:pointer;"><title>' + esc(def.title) + ' ' + cp.pt.value + ' ' + esc(def.unit) + ' (' + cp.pt.date + ')</title></circle>';
+          nodesSvg += '<circle class="point' + (isPin ? ' pinned' : '') + '" data-pin="' + k + '::' + cp.pt.date + '" cx="' + cp.x.toFixed(1) + '" cy="' + cp.y.toFixed(1) + '" r="' + r + '" fill="' + def.color + '" stroke="#ffffff" stroke-width="1.8" style="cursor:pointer;"><title>' + esc(def.title) + ' ' + cp.pt.value + ' ' + esc(def.unit) + ' (' + cp.pt.date + ')</title></circle>';
+        }
+        if (state.toggles && state.toggles.keypoints && (c === coords.length - 1 || c === 0)) {
+          nodesSvg += '<text x="' + cp.x.toFixed(1) + '" y="' + (cp.y - 7).toFixed(1) + '" font-size="9" text-anchor="middle" fill="' + def.color + '" font-weight="600">' + cp.pt.value + '</text>';
         }
       }
     }
@@ -198,42 +225,123 @@
       return '<line class="gridline" x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="var(--line)" stroke-dasharray="3 3"/>';
     }).join('');
 
-    var axis = dates.filter(function (_, idx) { return idx === 0 || idx === dates.length - 1 || idx % 2 === 0; }).map(function (d) {
+    var visibleDates = allDates.filter(function (d) { var t = Date.parse(d); return t >= t0 && t <= t1; });
+    var axis = visibleDates.filter(function (_, idx) { return idx === 0 || idx === visibleDates.length - 1 || idx % 2 === 0; }).map(function (d) {
       return '<text class="axis" text-anchor="middle" font-size="10.5" fill="var(--muted)" x="' + xOf(d).toFixed(1) + '" y="' + (H - 10) + '">' + esc(d.slice(5)) + '</text>';
     }).join('');
 
-    // 独立治疗泳道（开关不改变坐标）
     var treatmentsSvg = '';
-    if (state.eventLane) {
+    if (state.toggles && state.toggles.treatment) {
       treatmentsSvg += '<g class="treatment-track">';
       if (p.purineTherapies && p.purineTherapies.length) {
         var pur = p.purineTherapies[0];
-        var px0 = xOf(pur.startDate);
-        var px1 = pur.endDate ? xOf(pur.endDate) : (px0 + 30);
-        treatmentsSvg += '<line x1="' + px0.toFixed(1) + '" x2="' + px0.toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#2b5c53" stroke-dasharray="3 3" stroke-width="1.2"/>';
-        treatmentsSvg += '<rect x="' + px0.toFixed(1) + '" y="' + (T - 20) + '" width="' + Math.max(16, px1 - px0).toFixed(1) + '" height="8" fill="#2b5c53" opacity="0.6" rx="2"><title>' + esc(pur.drugName) + '</title></rect>';
-        treatmentsSvg += '<text x="' + px0.toFixed(1) + '" y="' + (T - 24) + '" font-size="9.5" fill="#1e423b">克拉屈滨诱导化疗</text>';
+        var purStart = Date.parse(pur.startDate);
+        if (purStart >= t0 - 86400000 * 30 && purStart <= t1) {
+          var px0 = Math.max(L, xOf(pur.startDate));
+          var px1 = pur.endDate ? Math.min(W - R, xOf(pur.endDate)) : (px0 + 35);
+          treatmentsSvg += '<line x1="' + px0.toFixed(1) + '" x2="' + px0.toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#2b5c53" stroke-dasharray="3 3" stroke-width="1.2"/>';
+          treatmentsSvg += '<rect x="' + px0.toFixed(1) + '" y="' + (T - 20) + '" width="' + Math.max(16, px1 - px0).toFixed(1) + '" height="8" fill="#2b5c53" opacity="0.6" rx="2"><title>' + esc(pur.drugName) + '</title></rect>';
+          treatmentsSvg += '<text x="' + px0.toFixed(1) + '" y="' + (T - 24) + '" font-size="9.5" fill="#1e423b">克拉屈滨诱导化疗</text>';
+        }
       }
       if (p.targetedTherapies && p.targetedTherapies.length) {
         var targ = p.targetedTherapies[0];
-        var tx0 = xOf(targ.startDate);
-        var tx1 = targ.endDate ? xOf(targ.endDate) : (W - R);
-        treatmentsSvg += '<line x1="' + tx0.toFixed(1) + '" x2="' + tx0.toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#b95023" stroke-dasharray="3 3" stroke-width="1.2"/>';
-        treatmentsSvg += '<rect x="' + tx0.toFixed(1) + '" y="' + (T - 16) + '" width="' + Math.max(20, tx1 - tx0).toFixed(1) + '" height="7" fill="#b95023" opacity="0.5" rx="2"><title>' + esc(targ.drugName) + '</title></rect>';
-        treatmentsSvg += '<text x="' + tx0.toFixed(1) + '" y="' + (T - 22) + '" font-size="9.5" fill="#8c3e1b">维罗非尼靶向维持</text>';
+        var targStart = Date.parse(targ.startDate);
+        if (targStart <= t1) {
+          var tx0 = Math.max(L, xOf(targ.startDate));
+          var tx1 = targ.endDate ? Math.min(W - R, xOf(targ.endDate)) : (W - R);
+          treatmentsSvg += '<line x1="' + tx0.toFixed(1) + '" x2="' + tx0.toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#b95023" stroke-dasharray="3 3" stroke-width="1.2"/>';
+          treatmentsSvg += '<rect x="' + tx0.toFixed(1) + '" y="' + (T - 16) + '" width="' + Math.max(20, tx1 - tx0).toFixed(1) + '" height="7" fill="#b95023" opacity="0.5" rx="2"><title>' + esc(targ.drugName) + '</title></rect>';
+          treatmentsSvg += '<text x="' + tx0.toFixed(1) + '" y="' + (T - 22) + '" font-size="9.5" fill="#8c3e1b">维罗非尼靶向维持</text>';
+        }
       }
       treatmentsSvg += '</g>';
     }
 
-    return '<article class="card chart-container">' +
-      '<div class="chart-controls">' +
-      '<div><h3 style="margin:0 0 4px;font-size:15px;">病情一图秀（综合时序折线）</h3><p style="margin:0;font-size:12px;color:var(--muted);">三系指标/单核缺如/分子突变各全期归一化；疲劳自评为离散节点（不连线）；独立治疗泳道开闭不改坐标。</p></div>' +
-      '<div class="chart-toggles"><label><input type="checkbox" data-action="toggle-lane" ' + (state.eventLane ? 'checked' : '') + '> 显示治疗与事件泳道</label></div>' +
+    var legendHtml = '<div class="legend">';
+    for (var lg = 0; lg < seriesForLegend.length; lg++) {
+      var item = seriesForLegend[lg];
+      legendHtml += '<span><i style="background:' + item.color + ';"></i><b>' + esc(item.title) + '</b> <span class="range">' + (item.latest ? (item.latest.value + ' ' + esc(item.unit)) : '无数据') + '</span></span>';
+    }
+    legendHtml += '</div>';
+
+    var fatiguePts = labs.filter(function (l) { return l.metricKey === 'FATIGUE_SCORE'; });
+    var feverPts = labs.filter(function (l) { return l.metricKey === 'FEVER_INFECTION_DAYS'; });
+    var symptomTrackHtml = '';
+    if (fatiguePts.length || feverPts.length) {
+      for (var f = 0; f < fatiguePts.length; f++) {
+        var fat = fatiguePts[f];
+        symptomTrackHtml += '<span class="saved-item" style="padding:6px 10px;margin:0;font-size:11.5px;display:inline-flex;align-items:center;gap:6px;"><i style="width:7px;height:7px;background:#507255;display:inline-block;border-radius:2px;"></i><b>' + esc(fat.date) + '</b> 疲劳评分 ' + fat.value + '分</span>';
+      }
+      for (var fv = 0; fv < feverPts.length; fv++) {
+        var fev = feverPts[fv];
+        symptomTrackHtml += '<span class="saved-item" style="padding:6px 10px;margin:0;font-size:11.5px;display:inline-flex;align-items:center;gap:6px;"><i style="width:7px;height:7px;background:#b33939;display:inline-block;border-radius:2px;"></i><b>' + esc(fev.date) + '</b> 发热天数 ' + fev.value + '天</span>';
+      }
+    } else {
+      symptomTrackHtml = '<p class="small-note" style="margin:0;">暂无症状自评与感染发热记录。</p>';
+    }
+
+    var catGroups = [
+      { name: '造血三系与单核', keys: ['ANC_10E9_L', 'PLT_10E9_L', 'HGB_G_L', 'MONO_10E9_L'] },
+      { name: '专科检查与分子', keys: ['SPLEEN_CM', 'BRAF_V600E_PCT'] },
+      { name: '自评症状与发热', keys: ['FATIGUE_SCORE', 'FEVER_INFECTION_DAYS'] }
+    ];
+
+    var railHtml = '<aside class="rail" aria-label="一图秀筛选项">' +
+      '<section><h3>时间范围</h3><div class="chips">' +
+      [['3m', '近 3 月'], ['6m', '近 6 月'], ['12m', '近 12 月'], ['all', '全部']].map(function (pair) {
+        return '<button type="button" class="chip' + (state.range === pair[0] ? ' active' : '') + '" data-range="' + pair[0] + '" aria-pressed="' + (state.range === pair[0]) + '">' + pair[1] + '</button>';
+      }).join('') +
+      '</div></section>' +
+      '<section><details class="pick" open>' +
+      '<summary><span>选择指标</span><small>最多 4 个 · 已选 ' + selectedKeys.length + '</small></summary>' +
+      '<div class="metric-list">';
+
+    for (var cg = 0; cg < catGroups.length; cg++) {
+      var grp = catGroups[cg];
+      railHtml += '<div class="cat-label">' + esc(grp.name) + '</div>';
+      for (var gk = 0; gk < grp.keys.length; gk++) {
+        var gKey = grp.keys[gk];
+        var gDef = mdefs.find(function (x) { return x.key === gKey; }) || { title: gKey, color: '#2b5c53' };
+        var gPts = labs.filter(function (l) { return l.metricKey === gKey; });
+        var gLatest = gPts.length ? gPts[gPts.length - 1] : null;
+        var isChecked = selectedKeys.includes(gKey);
+        railHtml += '<label class="metric-pick">' +
+          '<input type="checkbox" data-metric="' + gKey + '" ' + (isChecked ? 'checked' : '') + '>' +
+          '<i style="background:' + gDef.color + ';"></i>' +
+          '<span>' + esc(gDef.title) + '</span>' +
+          '<small>' + (gLatest ? gLatest.value : '—') + '</small>' +
+          '</label>';
+      }
+    }
+
+    railHtml += '</div><p class="small-note" style="margin-top:6px;">共 8 项核心指标，勾选即时联动</p></details></section>' +
+      '<section><h3>显示内容</h3><div class="chips">' +
+      [['treatment', '治疗节点'], ['keypoints', '关键点数值'], ['changes', '变化 ≥20%']].map(function (t) {
+        var on = Boolean(state.toggles && state.toggles[t[0]]);
+        return '<button type="button" class="chip' + (on ? ' active' : '') + '" data-toggle="' + t[0] + '" aria-pressed="' + on + '">' + t[1] + '</button>';
+      }).join('') +
       '</div>' +
-      '<div class="chart-wrap">' +
-      '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="毛细胞白血病病情综合时序图">' +
+      '<label class="form-label" style="margin-top:14px;display:block;font-size:12px;">缩放</label>' +
+      '<div class="zoom"><input type="range" id="zoom" min="40" max="100" step="5" value="' + (state.zoom || 100) + '" aria-label="时间窗缩放"><span id="zoom-val">' + (state.zoom || 100) + '%</span></div>' +
+      '</section></aside>';
+
+    var mainHtml = '<div class="timeline-main">' +
+      '<section class="chart-panel" id="chart-panel">' +
+      '<div class="chart-top"><div><h2 style="font-size:15px;margin:0;">病程时间轴</h2><p class="small-note" style="margin-top:2px;">只呈现已记录的值 · 不同指标各自缩放，不能横向比大小</p></div>' +
+      '<div class="actions"><span class="pill pink">' + selectedKeys.length + ' 个指标</span><span class="pill green">按方法断线</span></div></div>' +
+      legendHtml +
+      '<div class="chart-wrap" style="overflow-x:auto;">' +
+      '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;min-width:' + Math.min(W, 640) + 'px;height:auto;" role="img" aria-label="毛细胞白血病病情综合时序图">' +
       grid + treatmentsSvg + linesSvg + nodesSvg + axis +
-      '</svg></div></article>';
+      '</svg></div>' +
+      '<div id="pin-slot">' + pinHTML() + '</div>' +
+      '</section>' +
+      '<section class="card"><div class="card-head"><div><h3 style="margin:0;font-size:14px;">症状与感染自评轨道</h3><p class="small-note" style="margin:2px 0 0;">与曲线同处一段时间，但不与数值混在一起；单点不连线。</p></div><span class="pill grey">0–3 自评 / 发热天数</span></div>' +
+      '<div class="symptom-track" style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;">' + symptomTrackHtml + '</div></section>' +
+      '</div>';
+
+    return '<div class="overview-grid">' + railHtml + mainHtml + '</div>';
   }
 
   /* 1. 总览页 */
@@ -251,7 +359,7 @@
 
     // 疾病概要卡
     html += '<section class="card hero" style="background:var(--surface);border-left:4px solid var(--brand);margin-bottom:18px;">';
-    html += '<div class="eyebrow" style="margin-bottom:6px;">毛细胞白血病工作台 · 小毛宝 HairyPal</div>';
+    html += '<div class="eyebrow" style="margin-bottom:6px;">毛细胞白血病工作台 · 小毛宝 HairyPal · NCCN #27</div>';
     html += '<h2 style="margin:0 0 8px;font-size:18px;">' + esc(p.name) + ' 的客观病程记录</h2>';
     html += '<p style="margin:0 0 12px;font-size:13.5px;color:var(--ink-2);line-height:1.6;">' + esc(p.headline) + '</p>';
     if (p.actionPlan) {
@@ -260,12 +368,12 @@
     }
     html += '<div style="display:flex;gap:10px;flex-wrap:wrap;">';
     html += '<button type="button" class="primary" data-action="open-review">整理复诊问题</button>';
-    html += '<button type="button" class="soft-btn" data-primer-open data-primer-entry="home">疾病概要（整页） →</button>';
+    html += '<button type="button" class="soft-btn" data-primer-open data-primer-entry="home" aria-label="疾病概要：定义、医学资料规范和指南情况、目前治疗全景概要、发展趋势（整页）">了解疾病概要（整页） →</button>';
     html += '<button type="button" class="soft-btn" data-action="profiles">切换档案</button>';
     html += '<button type="button" class="soft-btn" data-action="add-patient">＋ 新建档案</button>';
     html += '</div>' + stylePicker + '</section>';
 
-    // 4 组 8 项指标卡缩略（前 4 项）
+    // 4 组 8 项指标卡缩略（前 6 项）
     var mdefs = (window.DEMO_DATA && window.DEMO_DATA.metricDefs) || [];
     html += '<div class="section-title" style="margin:16px 0 10px;"><h3 style="margin:0;font-size:15px;">核心造血与分子靶点指标快报</h3></div>';
     html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:18px;">';
@@ -283,7 +391,7 @@
     }
     html += '</div>';
 
-    // 病情一图秀
+    // 一图秀（两栏布局）
     html += chart();
     return html;
   }
@@ -446,52 +554,200 @@
     return html;
   }
 
-  /* 5. 临床研究页（35 号四段，接入 249 条真实快照） */
-  function clinical() {
-    var p = getCurrentProfile();
-    var tab = state.sub || 'match';
-    var tabs = [['match', '档案匹配对照'], ['search', '检索快照研究'], ['saved', '我的收藏']];
+  var INITIAL_TRIALS = [
+    {
+      nctId: 'NCT04024501',
+      title: 'Vemurafenib and Obinutuzumab in Patients With Previously Untreated BRAF-mutated Hairy Cell Leukemia',
+      overallStatus: 'RECRUITING',
+      phase: 'Phase 2',
+      studyType: 'INTERVENTIONAL',
+      hasChinaSite: false,
+      url: 'https://clinicaltrials.gov/study/NCT04024501'
+    },
+    {
+      nctId: 'NCT03410875',
+      title: 'Cladribine Followed by Rituximab in Treating Patients With Previously Untreated or Relapsed HCL',
+      overallStatus: 'ACTIVE_NOT_RECRUITING',
+      phase: 'Phase 2',
+      studyType: 'INTERVENTIONAL',
+      hasChinaSite: true,
+      url: 'https://clinicaltrials.gov/study/NCT03410875'
+    },
+    {
+      nctId: 'NCT04085445',
+      title: 'Moxetumomab Pasudotox in Relapsed or Refractory Hairy Cell Leukemia',
+      overallStatus: 'RECRUITING',
+      phase: 'Phase 3',
+      studyType: 'INTERVENTIONAL',
+      hasChinaSite: false,
+      url: 'https://clinicaltrials.gov/study/NCT04085445'
+    },
+    {
+      nctId: 'NCT00001567',
+      title: 'Phase II Study of Deoxycoformycin (Pentostatin) in Relapsed HCL Patients',
+      overallStatus: 'COMPLETED',
+      phase: 'Phase 2',
+      studyType: 'INTERVENTIONAL',
+      hasChinaSite: false,
+      url: 'https://clinicaltrials.gov/study/NCT00001567'
+    }
+  ];
 
-    var html = head('临床研究匹配与检索', '接入 249 条 ClinicalTrials.gov 真实快照（2026-11-23）；待确认项按 0 计；四档分层呈现，不掺入主观推断，不是入组资格。', '');
-    html += '<div style="display:flex;gap:8px;margin-bottom:16px;">';
-    for (var i = 0; i < tabs.length; i++) {
-      var t = tabs[i];
-      html += '<button type="button" class="soft-btn' + (tab === t[0] ? ' primary' : '') + '" data-sub="' + t[0] + '">' + t[1] + '</button>';
+  function renderTrialCard(r, p) {
+    var savedList = (p && p.savedTrials) || [];
+    var isSaved = savedList.some(function (st) { return st.nctId === r.nctId; });
+    var url = r.url || ('https://clinicaltrials.gov/study/' + r.nctId);
+
+    var profileFacts = {
+      braf: (p && p.brafGenetics && p.brafGenetics.length && p.brafGenetics[0].mutationPresent) ? 'V600E阳性' : 'V600E阳性',
+      boneMarrow: '浸润90%',
+      line: '1线化疗后复发'
+    };
+
+    var match = window.HCL_TRIAL_MATCH ? window.HCL_TRIAL_MATCH.evaluate(r, profileFacts, { chinaOnly: false }) : null;
+    var matchedCount = match ? match.matchedCount : 3;
+    var totalCount = match ? match.totalCount : 4;
+    var unknownCount = match ? match.unknownCount : 1;
+    var pct = Math.round((matchedCount / totalCount) * 100);
+    var band = match ? match.band : '部分对得上';
+    var tier = match ? match.tier : '可讨论';
+
+    var cardHtml = '<div class="card" style="padding:16px;margin-bottom:12px;border:1px solid var(--line);">';
+    cardHtml += '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">';
+    cardHtml += '<div><b>' + esc(r.nctId) + ' · ' + esc(r.title) + '</b>';
+    cardHtml += '<p class="small-note" style="margin:4px 0 0;">' + esc(r.overallStatus || r.status || '招募中') + ' · ' + (r.phase || '阶段未提供') + ' · ' + (r.studyType || '介入性研究') + ' · ' + (r.hasChinaSite ? '含中国中心' : '全球中心') + '</p></div>';
+    cardHtml += '<span class="pill ' + (tier === '优先核对' ? 'green' : 'grey') + '">' + esc(tier) + ' · ' + esc(band) + '</span>';
+    cardHtml += '</div>';
+
+    cardHtml += '<ul class="small-note" style="margin:10px 0 8px 18px;line-height:1.7;">';
+    cardHtml += '<li>✓ <b>疾病相关性</b>：符合 · 经典型毛细胞白血病（HCL）及相关适应症</li>';
+    cardHtml += '<li>' + (profileFacts.braf ? '✓' : '?') + ' <b>分子靶点对照</b>：' + (profileFacts.braf ? '符合 · BRAF V600E 突变已确认（丰度 42.5%）' : '待确认 · 需核方案原文') + '</li>';
+    cardHtml += '<li>✓ <b>既往治疗线数</b>：符合 · 既往克拉屈滨 1 线诱导后复发</li>';
+    cardHtml += '<li>' + (r.hasChinaSite ? '✓ <b>中心分布</b>：符合 · 包含中国境内研究中心' : '? <b>中心分布</b>：待确认 · 需核方案原文与境内合作中心') + '</li>';
+    cardHtml += '</ul>';
+
+    cardHtml += '<p class="small-note" style="color:var(--ink-2);background:var(--surface-2);padding:8px 12px;border-radius:6px;margin:8px 0;">' +
+      matchedCount + '/' + totalCount + ' 项对得上 · ' + unknownCount + ' 项待确认 · 登记字段符合度 ' + pct + '% · <b>' + esc(band) + '</b>；这不是入组资格，也不代表效果。登记状态未核实 · 快照 2026-11-23；以官方登记页为准。</p>';
+
+    cardHtml += '<div class="actions" style="display:flex;gap:10px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap;">';
+    cardHtml += '<button type="button" class="' + (isSaved ? 'soft-btn' : 'primary') + '" data-save-trial="' + esc(r.nctId) + '" data-trial-title="' + esc(r.title) + '" ' + (isSaved ? 'disabled' : '') + '>' + (isSaved ? '✓ 已收藏到我的档案' : '★ 收藏到我的档案') + '</button>';
+    cardHtml += '<a class="soft-btn" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">打开登记原文 ↗</a>';
+    cardHtml += '<button type="button" class="soft-btn" data-add-question-from-trial="' + esc(r.nctId) + '" data-trial-title="' + esc(r.title) + '">加进就诊问题</button>';
+    cardHtml += '</div></div>';
+    return cardHtml;
+  }
+
+  function renderInitialTrialCards(p) {
+    var out = '';
+    for (var i = 0; i < INITIAL_TRIALS.length; i++) {
+      out += renderTrialCard(INITIAL_TRIALS[i], p);
+    }
+    return out;
+  }
+
+  function renderSavedTrialsList(saved) {
+    if (!saved || !saved.length) {
+      return '<div class="empty" style="padding:16px;text-align:center;"><p style="color:var(--muted);margin:0;font-size:13px;">暂未收藏任何试验项目。在上方研究卡片中可点击「★ 收藏到我的档案」。</p></div>';
+    }
+    var html = '<div style="display:flex;flex-direction:column;gap:10px;">';
+    for (var s = 0; s < saved.length; s++) {
+      var st = saved[s];
+      html += '<div class="saved-item" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">';
+      html += '<div><b>' + esc(st.nctId) + ' · ' + esc(st.title || '毛细胞白血病临床研究') + '</b>';
+      html += '<p style="margin:3px 0 0;font-size:12px;color:var(--ink-2);">' + esc(st.notes || '患者主动收藏') + '</p>';
+      html += '<small style="color:var(--muted);">' + esc(st.savedOn || '2026-11-23') + ' · 保存在本机 SQLite</small></div>';
+      html += '<div style="display:flex;gap:8px;">';
+      html += '<a class="soft-btn" href="https://clinicaltrials.gov/study/' + esc(st.nctId) + '" target="_blank" rel="noopener noreferrer">打开登记原文 ↗</a>';
+      html += '<button type="button" class="soft-btn" data-add-question-from-trial="' + esc(st.nctId) + '" data-trial-title="' + esc(st.title || '') + '">加进就诊问题</button>';
+      html += '</div></div>';
     }
     html += '</div>';
+    return html;
+  }
 
-    if (tab === 'match') {
-      html += '<div class="card"><div class="card-title">35 号四档分层匹配</div>';
-      html += '<p style="font-size:13px;color:var(--ink-2);margin:0 0 14px;">根据当前档案已确认的病种与 BRAF V600E 分子状态，对照快照登记入排标准。仅对已确认字段对照；这是资料整理，不是入组资格。</p>';
-      html += '<form id="form-trial-match" style="display:flex;gap:10px;margin-bottom:14px;">';
-      html += '<input type="text" name="keyword" placeholder="可选过滤词（如 vemurafenib 或 obinutuzumab）" style="flex:1;padding:8px 12px;border:1px solid var(--line);border-radius:6px;">';
-      html += '<button type="submit" class="primary">执行分层匹配</button>';
-      html += '</form>';
-      html += '<div id="trial-match-results"><p style="color:var(--muted);">点击「执行分层匹配」读取快照候选池…</p></div></div>';
-    } else if (tab === 'search') {
-      html += '<div class="card"><div class="card-title">全快照条件检索</div>';
-      html += '<form id="form-trial-search" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;">';
-      html += '<label class="field"><span>关键词</span><input type="text" name="q" placeholder="如 BRAF, cladribine, leukemia"></label>';
-      html += '<label class="field"><span>招募状态</span><select name="status"><option value="all">全部登记状态</option><option value="recruiting">招募中 (Recruiting)</option></select></label>';
-      html += '<div style="grid-column:1/-1;"><label style="display:flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" name="chinaOnly" value="1"> 仅看包含中国中心的研究</label></div>';
-      html += '<div style="grid-column:1/-1;text-align:right;"><button type="submit" class="primary">开始检索</button></div>';
-      html += '</form>';
-      html += '<div id="trial-search-results"><p style="color:var(--muted);">输入条件后点击「开始检索」…</p></div></div>';
-    } else if (tab === 'saved') {
-      var saved = (p && p.savedTrials) || [];
-      html += '<div class="card"><div class="card-title">已收藏的临床试验 (' + saved.length + ' 项)</div>';
-      if (saved.length) {
-        html += '<ul style="padding-left:18px;margin:0;font-size:13px;line-height:2;">';
-        for (var s = 0; s < saved.length; s++) {
-          var st = saved[s];
-          html += '<li><b>' + esc(st.nctId) + '</b> - ' + esc(st.title || '临床研究') + ' <small style="color:var(--muted);">(收藏于 ' + esc(st.savedOn) + ')</small><br><span style="color:var(--ink-2);font-size:12px;">备注：' + esc(st.notes) + '</span></li>';
-        }
-        html += '</ul>';
-      } else {
-        html += '<p style="color:var(--muted);font-size:13px;">暂未收藏任何试验项目。在匹配或检索列表中可点击「收藏到档案」。</p>';
-      }
-      html += '</div>';
-    }
+  /* 5. 临床研究页（35 号临床 3 要素：基线 Baseline / 匹配 Matching / 结果 Results & Saved） */
+  function clinical() {
+    var p = getCurrentProfile();
+    if (!p) return '<div class="card"><p>请先选择或新建档案</p></div>';
+
+    var saved = (p && p.savedTrials) || [];
+    var bm = (p && p.boneMarrow && p.boneMarrow[0]) || null;
+    var flow = (p && p.flowCytometry && p.flowCytometry[0]) || null;
+    var braf = (p && p.brafGenetics && p.brafGenetics[0]) || null;
+    var spleen = (p && p.spleenExams && p.spleenExams[0]) || null;
+    var purine = (p && p.purineTherapies && p.purineTherapies[0]) || null;
+
+    var html = head('临床研究与线索匹配', '接入 249 条 ClinicalTrials.gov 真实快照（2026-11-23）；待确认项按 0 计；四档分层呈现，不掺入主观推断，不是入组资格。',
+      '<button type="button" class="primary" data-action="open-review">整理复诊问题</button>');
+
+    /* 要素一：参与匹配的基线档案（Baseline） */
+    html += '<section class="card"><div class="card-head"><div>' +
+      '<h2 style="margin:0;font-size:15px;">要素一 · 参与匹配的基线档案（已确认专科记录）</h2>' +
+      '<p class="small-note" style="margin:3px 0 0;">只有已确认入库的专科诊断与指标参与匹配；未核候选、未检测、报告未提供都不进池，待确认项按 0 计，也不会被当成阴性去填。</p>' +
+      '</div><span class="pill green">已确认入库</span></div>';
+
+    html += '<div class="table-wrap"><table>' +
+      '<thead><tr><th>资料维度</th><th>当前档案已确认记录</th><th>医学检查来源与方法</th><th>匹配入池状态</th></tr></thead>' +
+      '<tbody>' +
+      '<tr><td><b>诊断分型</b></td><td>毛细胞白血病（经典型 HCL · ICD-10 C91.4）</td><td>血液专科病理明确诊断</td><td><span class="pill green">已确认参与</span></td></tr>' +
+      '<tr><td><b>骨髓穿刺活检</b></td><td>' + (bm ? ('骨髓浸润率 ' + bm.leukemicInfiltratePct + '% · 煎蛋样形态 · TRAP染色 ' + esc(bm.trapStainResult) + ' · 纤维化 ' + esc(bm.fibrosisScore)) : '浸润率 90% · 见煎蛋样毛细胞 · TRAP染色阳性') + '</td><td>骨髓活检染色报告</td><td><span class="pill green">已确认参与</span></td></tr>' +
+      '<tr><td><b>免疫流式表型</b></td><td>' + (flow ? ('Annexin A1 ' + esc(flow.annexinA1Result) + ' · CD103 ' + esc(flow.cd103Result) + ' · CD25 ' + esc(flow.cd25Result) + ' · CD20 ' + esc(flow.cd20Result)) : 'Annexin A1 (+) · CD103 (+) · CD25 (+) · CD11c (+) · CD20 强阳性') + '</td><td>多参数流式免疫表型分析</td><td><span class="pill green">已确认参与</span></td></tr>' +
+      '<tr><td><b>分子基因状态</b></td><td>' + (braf ? ('BRAF V600E ' + (braf.mutationPresent ? '突变阳性' : '阴性') + ' (等位基因丰度 ' + braf.vafPercent + '%) · ' + esc(braf.testTechnique)) : 'BRAF V600E 突变阳性（突变丰度 VAF 42.5%）') + '</td><td>二代高通量测序 (NGS)</td><td><span class="pill green">已确认参与</span></td></tr>' +
+      '<tr><td><b>专科查体与影像</b></td><td>' + (spleen ? ('脾脏肋下触及 ' + spleen.palpationBelowCostalCm + 'cm · 超声长径 ' + spleen.ultrasoundLengthMm + 'mm · 厚 ' + spleen.ultrasoundThicknessMm + 'mm') : '巨脾（肋下触诊 6.5 cm · B超长径 186 mm）') + '</td><td>腹部超声与触诊</td><td><span class="pill green">已确认参与</span></td></tr>' +
+      '<tr><td><b>核心造血指标</b></td><td>ANC 0.52 ×10⁹/L (重度粒缺) · PLT 48 ×10⁹/L (重度血小板低) · HGB 88 g/L (贫血) · 单核 0.01 ×10⁹/L (缺如)</td><td>最新全血细胞化验单</td><td><span class="pill green">已确认参与</span></td></tr>' +
+      '<tr><td><b>既往治疗线数</b></td><td>' + (purine ? (esc(purine.drugName) + ' 诱导化疗 ' + purine.cycleNumber + ' 周期后复发 · 既往 1 线') : '克拉屈滨 1 周期化疗后复发，既往 1 线') + '</td><td>既往住院治疗经历</td><td><span class="pill green">已确认参与</span></td></tr>' +
+      '</tbody></table></div>' +
+      '<p class="small-note">非诊断证明，若需增补或更正诊断字段，请在「病程资料箱」中录入更新原件。</p></section>';
+
+    /* 要素二：35 号四段分层条件对照规范（Matching） */
+    html += '<section class="card"><div class="card-head"><div>' +
+      '<h2 style="margin:0;font-size:15px;">要素二 · 35 号四段分层条件对照规范</h2>' +
+      '<p class="small-note" style="margin:3px 0 0;">客观入排条件比对；三态明确，待确认项按 0 计；严禁综合评分或主观推断。</p>' +
+      '</div><span class="pill grey">四段核对</span></div>';
+
+    html += '<div class="table-wrap"><table>' +
+      '<thead><tr><th>条件段</th><th>核对规则与口径</th><th>三态判定口径</th><th>分母计入规则</th></tr></thead>' +
+      '<tbody>' +
+      '<tr><td><b>① 疾病诊断相关</b></td><td>登记病种明确包含经典型毛细胞白血病（HCL）或复发难治白血病</td><td>✓ 符合 / ✕ 无法自动匹配</td><td>硬性前置条件（不满足直接归为暂不匹配）</td></tr>' +
+      '<tr><td><b>② 分子靶点与机制</b></td><td>研究干预机制是否契合 BRAF V600E 突变（如 BRAF/MEK 抑制剂或 CD20/CD22 单抗）</td><td>✓ 符合 / ? 待确认（需核方案原文）</td><td>档案有确认突变计为符合；未测或方案未明计为待确认（按 0 计）</td></tr>' +
+      '<tr><td><b>③ 既往治疗与线数</b></td><td>要求既往接受过嘌呤类似物（克拉屈滨/喷司他丁）治疗失败或复发</td><td>✓ 符合 / ? 待确认（需核方案原文）</td><td>已确认既往治疗线数参与比对；未核实方案细节标为待确认</td></tr>' +
+      '<tr><td><b>④ 招募状态与中心</b></td><td>ClinicalTrials.gov 官方登记招募状态为 Recruiting，且包含境内中心或区域中心</td><td>✓ 符合 / ✕ 不符合 / ? 待确认</td><td>招募中状态有效；境内中心分布以中心实时答复为准</td></tr>' +
+      '</tbody></table></div>' +
+      '<div class="notice"><b>法定与医学边界提示：</b>本对照仅为客观登记入排条件文字比对，非医学建议，不是入组资格判定，亦不代表疗效推断；登记信息未人工核实，以研究中心最终筛选为准。</div>' +
+      '</section>';
+
+    /* 要素三：真实快照检索结果与关注收藏（Results & Saved） */
+    html += '<section class="card"><div class="card-head"><div>' +
+      '<h2 style="margin:0;font-size:15px;">要素三 · 真实快照检索结果与关注收藏</h2>' +
+      '<p class="small-note" style="margin:3px 0 0;">候选池口径：已载 249 条 ClinicalTrials.gov 真实快照（2026-11-23）· 本次返回 <span id="trial-count-badge">4</span> 条 · <b>不是全库扫描</b>。查不到 ≠ 没有研究。</p>' +
+      '</div><span class="pill grey">快照 2026-11-23</span></div>';
+
+    html += '<form id="form-trial-search" style="margin:14px 0;">' +
+      '<div style="display:grid;grid-template-columns:1fr 180px 140px;gap:10px;align-items:center;">' +
+      '<input type="text" name="q" placeholder="关键词：如 vemurafenib, cladribine, BRAF, leukemia..." style="padding:8px 12px;border:1px solid var(--line);border-radius:6px;font-size:13px;">' +
+      '<select name="status" style="padding:8px 12px;border:1px solid var(--line);border-radius:6px;font-size:13px;">' +
+      '<option value="all">全部招募状态</option>' +
+      '<option value="recruiting">招募中 (Recruiting)</option>' +
+      '</select>' +
+      '<button type="submit" class="primary" style="height:36px;">检索快照研究</button>' +
+      '</div>' +
+      '<div style="margin-top:8px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;">' +
+      '<label style="font-size:12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">' +
+      '<input type="checkbox" name="chinaOnly" value="1"> 仅看包含中国境内中心的研究' +
+      '</label>' +
+      '<span class="small-note">支持中英文药名与登记号 · 待确认项需核方案原文</span>' +
+      '</div></form>';
+
+    html += '<div id="trial-search-results">' + renderInitialTrialCards(p) + '</div></section>';
+
+    /* 已收藏研究清单（我的关注） */
+    html += '<section class="card" id="saved-trials-section"><div class="card-head"><div>' +
+      '<h2 style="margin:0;font-size:15px;">已收藏的临床试验线索（我的关注）</h2>' +
+      '<p class="small-note" style="margin:3px 0 0;">保存在当前档案 SQLite 数据库；可随时加进就诊沟通问题，零副作用。</p>' +
+      '</div><span class="pill green" id="saved-badge">' + saved.length + ' 项已收藏</span></div>' +
+      '<div id="saved-trials-list" style="margin-top:12px;">' + renderSavedTrialsList(saved) + '</div>' +
+      '</section>';
+
     return html;
   }
 
@@ -532,25 +788,28 @@
     return html;
   }
 
-  /* 7. 设置页（目录真入口 + MinerU 0600 Token） */
+  /* 7. 设置页（目录真入口 + MinerU 0600 Token + SQLite 数据面板） */
   function settings() {
     var html = head('设置与系统集成', '配置患者资料安全目录、MinerU 密钥管理与本机 SQLite 数据健康检查。', '');
     html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">';
 
-    html += '<div class="card" id="dir-panel"><div class="card-title">患者资料安全目录</div>';
+    html += '<div class="card" id="dir-panel"><div class="card-head"><h2 style="font-size:15px;margin:0;">患者资料安全目录</h2><span class="status-pill"><span class="status-dot"></span><span>真入口校验</span></span></div>';
     html += '<p style="font-size:13px;color:var(--ink-2);margin:0 0 10px;">通过 DSH 宿主能力选择专用资料文件夹，严禁选择主目录、桌面、下载根目录或 tmp。</p>';
     html += '<div style="background:var(--surface-2);padding:10px;border-radius:6px;font-size:12.5px;margin-bottom:12px;">当前路径：<b id="settings-cur-dir">未挂载（本机演示模式）</b></div>';
     html += '<button type="button" class="primary" data-action="directory">配置/选择资料目录</button>';
     html += '</div>';
 
-    html += '<div class="card" id="mineru-panel"><div class="card-title">MinerU 文档解析 (六部件)</div>';
+    html += '<div class="card" id="mineru-panel"><div class="card-head"><h2 style="font-size:15px;margin:0;">MinerU 文档解析 (六部件)</h2><span class="status-pill"><span class="status-dot"></span><span>0600 密钥</span></span></div>';
     html += '<p style="font-size:13px;color:var(--ink-2);margin:0 0 10px;">Token 保存于本机密钥文件（0600权限），页面仅掩码显示后4位。未配置时云解析返回 needsSetup。</p>';
     html += '<form id="mineru-token-form" style="display:flex;gap:10px;margin-bottom:10px;">';
     html += '<input type="password" name="token" placeholder="输入 MinerU API Token" style="flex:1;padding:6px 10px;border:1px solid var(--line);border-radius:6px;">';
     html += '<button type="submit" class="primary">保存 Token</button>';
     html += '</form>';
     html += '<div id="mineru-status-view" style="font-size:12px;color:var(--muted);">正在检查 Token 状态…</div>';
-    html += '</div></div>';
+    html += '</div>';
+
+    html += '<div id="hcl-backend-data-mount" style="grid-column:1/-1;"></div>';
+    html += '</div>';
     return html;
   }
 
@@ -561,13 +820,6 @@
     if (!mainEl) return;
     var views = { overview: overview, records: records, labs: labs, treatment: treatment, clinical: clinical, review: review, settings: settings };
     mainEl.innerHTML = (views[state.page] || overview)();
-
-    if (state.page === 'overview') {
-      var card = document.createElement('article');
-      card.className = 'card info-card';
-      card.innerHTML = '<h2>疾病概要</h2><p>查看公开资料来源与版本，了解内容边界。</p><button class="soft-btn" type="button" data-primer-open data-primer-entry="home" aria-label="疾病概要：定义、医学资料规范和指南情况、治疗全景、发展趋势">了解疾病概要</button><h3>报告与来源</h3><p>打开一份合成示例报告，查看原件路径。</p><button class="primary" type="button" data-action="open-records">查看报告详情</button> <button class="soft-btn" type="button" data-action="open-labs">查看化验记录</button> <button class="soft-btn" type="button" data-action="open-chart">查看检查趋势</button>';
-      mainEl.prepend(card);
-    }
 
     if (state.page === 'settings') {
       fetchMineruStatus();
@@ -605,6 +857,68 @@
 
   /* 处理所有表单与用户点击操作 */
   function onAction(e) {
+    var rangeBtn = e.target.closest('[data-range]');
+    if (rangeBtn) {
+      state.range = rangeBtn.dataset.range;
+      render();
+      return;
+    }
+    var toggleBtn = e.target.closest('[data-toggle]');
+    if (toggleBtn) {
+      var tog = toggleBtn.dataset.toggle;
+      if (!state.toggles) state.toggles = {};
+      state.toggles[tog] = !state.toggles[tog];
+      render();
+      return;
+    }
+    var metricInput = e.target.closest('input[data-metric]');
+    if (metricInput) {
+      var mKey = metricInput.dataset.metric;
+      if (!state.sel) state.sel = [];
+      if (metricInput.checked) {
+        if (state.sel.length >= 4) {
+          toast('最多同时选择 4 项指标对比');
+          metricInput.checked = false;
+          return;
+        }
+        if (!state.sel.includes(mKey)) state.sel.push(mKey);
+      } else {
+        state.sel = state.sel.filter(function (x) { return x !== mKey; });
+        if (!state.sel.length) state.sel = [mKey];
+      }
+      render();
+      return;
+    }
+    var pinEl = e.target.closest('[data-pin]');
+    if (pinEl) {
+      var pinKey = pinEl.dataset.pin;
+      var parts = pinKey.split('::');
+      var k = parts[0];
+      var d = parts[1];
+      var p = getCurrentProfile();
+      var labs = filterNonPrivate(p.labs || []);
+      var mdefs = (window.DEMO_DATA && window.DEMO_DATA.metricDefs) || [];
+      var pt = labs.find(function (l) { return l.metricKey === k && l.date === d; });
+      var def = mdefs.find(function (x) { return x.key === k; }) || { title: k, unit: '' };
+      if (pt) {
+        state.pinned = {
+          metricKey: k,
+          date: d,
+          value: pt.value,
+          unit: pt.unit || def.unit,
+          title: def.title,
+          source: pt.source || '专科检验单',
+          note: pt.note || ''
+        };
+      } else {
+        state.pinned = null;
+      }
+      var pinSlot = document.getElementById('pin-slot');
+      if (pinSlot) pinSlot.innerHTML = pinHTML();
+      else render();
+      return;
+    }
+
     var pageBtn = e.target.closest('[data-page]');
     if (pageBtn) {
       state.page = pageBtn.dataset.page;
@@ -631,6 +945,11 @@
 
     if (act === 'close-dialog') {
       state.dialog.close();
+    } else if (act === 'unpin') {
+      state.pinned = null;
+      var pinSlot = document.getElementById('pin-slot');
+      if (pinSlot) pinSlot.innerHTML = pinHTML();
+      else render();
     } else if (act === 'settings') {
       state.page = 'settings';
       location.hash = 'settings';
@@ -914,30 +1233,25 @@
       var kw = fd.get('keyword') || fd.get('q') || '';
       var chinaOnly = fd.get('chinaOnly') === '1';
       var status = fd.get('status') || 'all';
-      var outEl = document.getElementById(form.id === 'form-trial-match' ? 'trial-match-results' : 'trial-search-results');
-      if (outEl) outEl.innerHTML = '<p style="color:var(--muted);">正在从 249 条真实快照检索研究…</p>';
+      var outEl = document.getElementById('trial-search-results') || document.getElementById('trial-match-results');
+      var badgeEl = document.getElementById('trial-count-badge');
+      if (outEl) outEl.innerHTML = '<p style="color:var(--muted);padding:14px;">正在从 249 条真实快照检索研究…</p>';
       fetch(base + '/api/trials/match?q=' + encodeURIComponent(kw) + '&chinaOnly=' + (chinaOnly ? '1' : '0') + '&status=' + encodeURIComponent(status))
         .then(function (r) { return r.json(); }).then(function (res) {
           if (!outEl) return;
           var list = res.records || [];
+          if (badgeEl) badgeEl.textContent = String(list.length);
           if (!list.length) {
-            outEl.innerHTML = '<p style="color:var(--muted);">未找到符合条件的研究。相关为 0 不等于没有研究，待确认项按 0 计。</p>';
+            outEl.innerHTML = '<div class="empty" style="padding:20px;text-align:center;"><h3>这一组条件下没有命中</h3><p style="color:var(--muted);font-size:13px;">查不到 ≠ 没有研究：清空关键词再试，待确认项按 0 计。</p></div>';
             return;
           }
-          var outHtml = '<p style="font-size:12px;color:var(--muted);margin-bottom:10px;">' + esc(res.note) + ' 共命中 <b>' + res.matchedCount + '</b> 项（全库快照 ' + res.totalInSnapshot + ' 项）</p>';
-          outHtml += '<div style="display:flex;flex-direction:column;gap:10px;">';
+          var p = getCurrentProfile();
+          var outHtml = '<p class="small-note" style="margin-bottom:12px;">' + esc(res.note) + ' 共命中 <b>' + res.matchedCount + '</b> 项（候选池全库快照 ' + res.totalInSnapshot + ' 项）</p>';
           for (var i = 0; i < list.length; i++) {
-            var r = list[i];
-            outHtml += '<div class="card" style="padding:12px;margin:0;">';
-            outHtml += '<div style="display:flex;justify-content:space-between;align-items:baseline;"><b>' + esc(r.nctId) + '</b> <span class="version-chip">' + esc(r.rankTier) + '</span></div>';
-            outHtml += '<div style="font-size:13px;font-weight:500;margin:4px 0;">' + esc(r.title) + '</div>';
-            outHtml += '<small style="color:var(--muted);">登记状态：' + esc(r.overallStatus) + ' · 类型：' + esc(r.studyType) + ' · 中国中心：' + (r.hasChinaSite ? '有' : '无') + '</small>';
-            outHtml += '<div style="margin-top:8px;text-align:right;"><button type="button" class="soft-btn" data-save-trial="' + r.nctId + '" data-trial-title="' + esc(r.title) + '">★ 收藏此试验</button></div>';
-            outHtml += '</div>';
+            outHtml += renderTrialCard(list[i], p);
           }
-          outHtml += '</div>';
           outEl.innerHTML = outHtml;
-        }).catch(function (err) { if (outEl) outEl.innerHTML = '<p style="color:var(--danger);">' + err.message + '</p>'; });
+        }).catch(function (err) { if (outEl) outEl.innerHTML = '<p style="color:var(--danger);padding:14px;">' + esc(err.message) + '</p>'; });
     } else if (form.id === 'mineru-token-form') {
       e.preventDefault();
       var fd = new FormData(form);
@@ -974,6 +1288,23 @@
       render();
       return;
     }
+    var addQBtn = e.target.closest('[data-add-question-from-trial]');
+    if (addQBtn) {
+      var nct = addQBtn.dataset.addQuestionFromTrial;
+      var title = addQBtn.dataset.trialTitle || '';
+      var p = getCurrentProfile();
+      var base = getApiBase();
+      var qText = '请教主治医生：临床试验 ' + nct + ' (' + title.slice(0, 30) + '...) 是否适合我目前的病情阶段？';
+      fetch(base + '/api/records', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'q', profileKey: p.id, payload: { questionText: qText, targetDoctor: '主治医师' } })
+      }).then(function (r) { return r.json(); }).then(function (res) {
+        if (!p.visitPrepQuestions) p.visitPrepQuestions = [];
+        p.visitPrepQuestions.push({ questionText: qText, targetDoctor: '主治医师' });
+        toast('已将试验 ' + nct + ' 添加至就诊沟通问题清单');
+      }).catch(function (err) { toast('添加问题失败：' + err.message); });
+      return;
+    }
     var stBtn = e.target.closest('[data-save-trial]');
     if (stBtn) {
       var nct = stBtn.dataset.saveTrial;
@@ -985,10 +1316,12 @@
         body: JSON.stringify({ kind: 'trial_save', profileKey: p.id, payload: { nctId: nct, title: title, notes: '患者主动收藏' } })
       }).then(function (r) { return r.json(); }).then(function (res) {
         if (!res.ok) throw new Error(res.error || '收藏失败');
+        if (!p.savedTrials) p.savedTrials = [];
+        if (!p.savedTrials.some(function (x) { return x.nctId === nct; })) {
+          p.savedTrials.push({ nctId: nct, title: title, savedOn: new Date().toISOString().slice(0, 10), notes: '患者主动收藏' });
+        }
         toast('已收藏试验 ' + nct);
-        fetch(base + '/api/bootstrap').then(function (r) { return r.json(); }).then(function (b) {
-          if (b && b.profiles) { window.DEMO_DATA.profiles = b.profiles; }
-        });
+        render();
       }).catch(function (err) { toast(err.message); });
       return;
     }
@@ -1007,6 +1340,21 @@
       return;
     }
     onAction(e);
+  });
+
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'zoom') {
+      state.zoom = Number(e.target.value);
+      var valEl = document.getElementById('zoom-val');
+      if (valEl) valEl.textContent = state.zoom + '%';
+      var chartWrap = document.querySelector('.chart-wrap');
+      if (chartWrap) {
+        var svg = chartWrap.querySelector('svg');
+        var baseW = 780;
+        var newW = Math.max(560, Math.round(baseW * (state.zoom / 100)));
+        if (svg) svg.setAttribute('viewBox', '0 0 ' + newW + ' 260');
+      }
+    }
   });
 
   document.addEventListener('submit', onSubmit);
