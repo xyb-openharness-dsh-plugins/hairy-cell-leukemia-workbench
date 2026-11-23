@@ -14,6 +14,10 @@ const routes = [
   '/api/hairy-cell-leukemia/root',
   '/api/hairy-cell-leukemia/subjects',
   '/api/hairy-cell-leukemia/records',
+  '/api/hairy-cell-leukemia/records/review',
+  '/api/hairy-cell-leukemia/trials',
+  '/api/hairy-cell-leukemia/trials/match',
+  '/api/hairy-cell-leukemia/saved-trials',
 ]
 
 async function readJsonBody(req, limit = 1024 * 1024) {

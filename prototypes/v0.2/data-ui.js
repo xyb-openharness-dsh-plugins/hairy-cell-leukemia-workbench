@@ -66,7 +66,11 @@
     const listing = el('ul')
     const result = await request(`records?subject_id=${encodeURIComponent(activeSubject)}`)
     records = result.records || []
-    records.forEach(row => listing.append(el('li', {}, `${row.occurred_at || '日期未填'} · ${row.title} · ${row.review_state}`)))
+    records.forEach(row => {
+      const item = el('li', {}, `${row.occurred_at || '日期未填'} · ${row.title} · ${row.review_state}`)
+      item.append(el('button', { type: 'button', className: 'row-action', disabled: Boolean(subject?.is_demo), 'data-hcl-review': row.id, 'data-review-state': row.review_state === 'confirmed' ? 'unreviewed' : 'confirmed' }, row.review_state === 'confirmed' ? '撤销核实' : '核实资料'))
+      listing.append(item)
+    })
     host.append(form, el('h3', {}, '已保存记录'), listing)
   }
   function showTrialResult(host, data, emptyMessage) {
@@ -83,7 +87,13 @@
       const item = el('li')
       item.append(el('b', {}, row.title), el('span', {}, ` · ${row.status} · ${row.phase || '阶段未提供'}`))
       if (row.pct == null) item.append(el('p', {}, row.note || '条目无法结构化；待确认条件需核方案原文。可对照条件不足 2 项，不显示百分数；这不是入组资格。'))
-      else item.append(el('p', {}, `${row.matched}/${row.compared} 项符合 · ${row.pct}% · ${row.tier}；字段都对得上或部分对得上；不是入组资格。登记状态未核实，需以官方登记页为准。`))
+      else item.append(el('p', {}, `${row.matched}/${row.compared} 项对得上 · ${row.waiting} 项待确认 · ${row.pct}% · ${row.tier}；不是入组资格。登记状态未核实，需以官方登记页为准。`))
+      const evidence = [...(row.evidence || [])].sort((a,b) => ({'不符合':0,'待确认':1,'符合':2}[a.state] - ({'不符合':0,'待确认':1,'符合':2}[b.state])))
+      if (evidence.length) {
+        const facts = el('ul')
+        evidence.forEach(fact => facts.append(el('li', {}, `${fact.state} · ${fact.kind} · ${fact.record || '记录里是：无已核实记录'} · 条件要求：${fact.requirement}${fact.source ? ` · 来源：${fact.source}` : ''}${fact.state === '待确认' ? ' · 需核' : ''}`)))
+        item.append(facts)
+      }
       const save = el('button', { type: 'button', className: 'soft-btn', disabled: !activeSubject || activeSubject === 'hcl-demo-record', 'data-trial-save': row.id }, '收藏到当前档案')
       item.append(save); list.append(item)
     })
@@ -122,6 +132,11 @@
     } catch (error) { host.replaceChildren(el('p', { role: 'alert' }, `临床研究数据暂不可用：${error.message}`)) }
   }
   document.addEventListener('click', async event => {
+    const review = event.target.closest('[data-hcl-review]')
+    if (review) {
+      try { await request('records/review', { method: 'POST', body: JSON.stringify({ record_id: review.dataset.hclReview, review_state: review.dataset.reviewState }) }); trialWorkspace = null; const panel = document.querySelector('#hcl-record-workspace'); if (panel) await renderSubjects(panel); return }
+      catch (error) { review.title = error.message; return }
+    }
     const button = event.target.closest('[data-trial-save]')
     if (!button) return
     try {
