@@ -5,6 +5,7 @@
   let activeSubject = ''
   let records = []
   let trialWorkspace = null
+  let mineruPanel = null
   const request = async (path, options = {}) => {
     const response = await fetch(`${API}/${path}`, { credentials: 'same-origin', ...options, headers: { 'content-type': 'application/json', ...(options.headers || {}) } })
     const data = await response.json().catch(() => ({}))
@@ -131,6 +132,59 @@
       }
     } catch (error) { host.replaceChildren(el('p', { role: 'alert' }, `临床研究数据暂不可用：${error.message}`)) }
   }
+  function showMineruCandidates(host, rows) {
+    host.replaceChildren()
+    if (!rows.length) { host.append(el('p', {}, '尚无抽取候选。')); return }
+    const list = el('ul')
+    rows.forEach(row => {
+      const value = JSON.parse(row.candidate_value)
+      const item = el('li')
+      const selectable = Boolean(value.metricCode && value.valueRaw && value.occurredAt) && row.state === 'candidate'
+      if (selectable) item.append(el('input', { type: 'checkbox', value: row.id, 'aria-label': `核对候选 ${value.metricCode}` }))
+      item.append(el('b', {}, value.metricCode ? `${value.metricCode} · ${value.valueRaw} ${value.unitRaw || ''} · ${value.occurredAt}` : '未结构化文本候选'))
+      item.append(el('p', {}, `${row.state} · in_use=${row.in_use} · ${value.sourceLocator} · ${row.source_excerpt}`))
+      list.append(item)
+    })
+    const confirm = el('button', { type: 'button', className: 'primary' }, '核实选中候选并入库')
+    confirm.addEventListener('click', async () => {
+      const candidateIds = [...host.querySelectorAll('input[type=checkbox]:checked')].map(input=>input.value)
+      if (!candidateIds.length) { confirm.title='请先勾选有结构化字段的候选'; return }
+      try { const result=await request('mineru/verify',{method:'POST',body:JSON.stringify({candidateIds})}); confirm.textContent=`已处理 ${result.results.length} 项`; await refreshMineru() }
+      catch(error) { confirm.title=error.message; confirm.textContent='核对失败' }
+    })
+    host.append(list,confirm)
+  }
+  async function refreshMineru() {
+    const panel=mineruPanel
+    if (!panel) return
+    const statusHost=panel.querySelector('[data-mineru-status]')
+    try {
+      const status=await request('mineru/status')
+      statusHost.textContent=`Token：${status.token.configured?`${status.token.masked}（${status.token.source}）`:'未配置'}；本机路径：${status.token.path}；导入批次：${status.batches.map(row=>`${row.status}/${row.candidate_count}`).join('，')||'无'}；候选状态：${status.candidates.map(row=>`${row.state} ${row.count}`).join(' / ')||'无'}；云解析：${status.cloudState==='NOT_TESTED_NO_TOKEN'?'未实测-未配置Token':'未实测-云端返回前未验证成功路径'}`
+    } catch(error) { statusHost.textContent=`MinerU 状态读取失败：${error.message}` }
+  }
+  async function loadMineru(panel) {
+    if (!panel || mineruPanel===panel) return
+    mineruPanel=panel
+    const tokenForm=panel.querySelector('#mineru-token-form')
+    tokenForm?.addEventListener('submit',async event=>{
+      event.preventDefault()
+      try { await request('mineru/token',{method:'POST',body:JSON.stringify({token:new FormData(tokenForm).get('token')})}); tokenForm.reset(); await refreshMineru() }
+      catch(error) { panel.querySelector('[data-mineru-status]').textContent=`Token 保存失败：${error.message}` }
+    })
+    panel.querySelector('[data-mineru-import]')?.addEventListener('click',async event=>{
+      const button=event.currentTarget, file=panel.querySelector('[data-mineru-file]').files[0]
+      if (!file) { button.title='请先选择 TXT、MD 或 CSV'; return }
+      if (!activeSubject || activeSubject==='hcl-demo-record') { button.title='请选择或新建真实档案'; return }
+      if (file.size>10*1024*1024) { button.title='文件超过 10 MiB'; return }
+      try {
+        const bytes=new Uint8Array(await file.arrayBuffer()); let binary=''; for(const byte of bytes) binary+=String.fromCharCode(byte)
+        const result=await request('mineru/import',{method:'POST',body:JSON.stringify({subject_id:activeSubject,fileName:file.name,contentBase64:btoa(binary)})})
+        showMineruCandidates(panel.querySelector('[data-mineru-candidates]'),result.candidates||[]); await refreshMineru()
+      } catch(error) { button.title=error.message; button.textContent='导入失败' }
+    })
+    await refreshMineru()
+  }
   document.addEventListener('click', async event => {
     const review = event.target.closest('[data-hcl-review]')
     if (review) {
@@ -152,7 +206,7 @@
     try { await request('root', { method: 'POST', body: JSON.stringify({ dir: event.data.dir }) }) }
     catch (error) { const panel = document.querySelector('#hcl-record-workspace'); if (panel) panel.setAttribute('data-directory-error', error.message) }
   })
-  const observer = new MutationObserver(() => { if (document.querySelector('#main')) void load(); const workspace = document.querySelector('#trial-workspace'); if (workspace !== trialWorkspace) { trialWorkspace = null; void renderTrials(workspace) } })
+  const observer = new MutationObserver(() => { if (document.querySelector('#main')) void load(); const workspace = document.querySelector('#trial-workspace'); if (workspace !== trialWorkspace) { trialWorkspace = null; void renderTrials(workspace) }; const mineru=document.querySelector('#mineru-panel'); if(mineru!==mineruPanel){mineruPanel=null;void loadMineru(mineru)} })
   observer.observe(document.documentElement, { childList: true, subtree: true })
   document.addEventListener('DOMContentLoaded', () => void load())
 })()

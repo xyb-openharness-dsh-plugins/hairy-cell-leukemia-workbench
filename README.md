@@ -2,7 +2,27 @@
 
 毛细胞白血病患者本机病程资料与复诊准备工作台，按来源整理检查、治疗经历、症状自述与待问问题；不作诊断或治疗建议。
 
-这是正在实现的 M0–M9 工作台。当前有 M2 HTML 原型与首轮 SQLite/API 功能；全周期仍未完成，试验通道查询失败，临床闭环和 MinerU 尚未接完。请阅读 [PROGRESS](PROGRESS.md) 与 [MILESTONE-EVIDENCE](docs/MILESTONE-EVIDENCE.md) 了解验证边界。癌种项目的设计合同见 [完整专用提示词](prompts/NEW-CANCER-WORKBENCH.md)；需求见 [DEV-REQUIREMENTS](docs/DEV-REQUIREMENTS.md)，规格见 [SPEC](docs/SPEC.md)，设计路径见 [DESIGN-PROMPT](docs/DESIGN-PROMPT.md)。
+这是正在实现的 M0–M9 工作台。当前实现了本机 SQLite/API、临床四段界面和 MinerU 本机 TXT/MD/CSV 切片；四个在线试验来源 DENIED/FAILED，临床复核与云解析尚未完成。请阅读 [PROGRESS](PROGRESS.md) 与 [MILESTONE-EVIDENCE](docs/MILESTONE-EVIDENCE.md) 了解验证边界。癌种项目的设计合同见 [完整专用提示词](prompts/NEW-CANCER-WORKBENCH.md)；需求见 [DEV-REQUIREMENTS](docs/DEV-REQUIREMENTS.md)，规格见 [SPEC](docs/SPEC.md)，设计路径见 [DESIGN-PROMPT](docs/DESIGN-PROMPT.md)。
+
+## 疾病概要
+
+### 定义
+
+毛细胞白血病是少见的 B 细胞慢性淋巴增殖性疾病；定义和个人诊断以医疗团队资料为准。
+
+### 医学资料规范和指南情况
+
+本工作台列出 2023 中国指南、NCI 患者版与专业版 PDQ 来源；指南内容未由临床人员审核，NCCN 全文未取得。
+
+### 目前治疗全景概要
+
+只介绍公开资料中的主题，不呈现个人方案、剂量、顺序或适用条件。内容不代表任何一项适合你；具体适用性需要问你的医生。
+
+### 发展趋势
+
+仅保留有日期和来源的已发表资料更新，不推断疗效或未来治疗变化。
+
+来源、版本与复核边界见 [临床资料台账](docs/CLINICAL-DATA.md)。
 
 ## 开发顺序
 
@@ -13,7 +33,7 @@
 - DSH `customFrame` 外壳通过 `UI_ENTRY=/api/hairy-cell-leukemia/ui/` 加载随包 HTML；右侧 AI 面板使用宿主原生 conversation。
 - SQLite v1 schema、配置目录接口、subject 创建和八类 records API 已有本地代码及测试；演示 subject 标记只读。
 - 工作区示例页面仅含合成内容。真实患者/临床审核尚未进行；M4 搜索的四个来源终态均为 DENIED/FAILED，0 个来源成功查过、0 条结果，不代表没有相关试验。
-- MinerU 六部件和临床试验四段闭环仍在开发，不能当作可用功能。
+- MinerU 本机 Token（0600）、TXT/MD/CSV 登记抽取、候选核实入库与重复冲突有本地实现；PDF/图像云解析申请/上传/轮询尚未完成，无 Token 的云调用只验证为 `UNAUTHORIZED`。
 
 ## 开发与本地验收
 

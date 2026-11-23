@@ -18,14 +18,19 @@ const routes = [
   '/api/hairy-cell-leukemia/trials',
   '/api/hairy-cell-leukemia/trials/match',
   '/api/hairy-cell-leukemia/saved-trials',
+  '/api/hairy-cell-leukemia/mineru/status',
+  '/api/hairy-cell-leukemia/mineru/token',
+  '/api/hairy-cell-leukemia/mineru/import',
+  '/api/hairy-cell-leukemia/mineru/verify',
+  '/api/hairy-cell-leukemia/mineru/extract-cloud',
 ]
 
-async function readJsonBody(req, limit = 1024 * 1024) {
+async function readJsonBody(req, limit = 32 * 1024 * 1024) {
   let size = 0
   const chunks = []
   for await (const chunk of req) {
     size += chunk.length
-    if (size > limit) { const error = new Error('request body exceeds 1 MB'); error.status = 413; throw error }
+    if (size > limit) { const error = new Error('request body exceeds 32 MB'); error.status = 413; throw error }
     chunks.push(chunk)
   }
   if (!size) return {}

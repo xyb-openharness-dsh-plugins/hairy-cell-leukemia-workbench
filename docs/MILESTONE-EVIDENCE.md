@@ -22,7 +22,7 @@
 
 ## M3/M4 初始实现证据（进行中，未通过硬门禁）
 
-- M3：建立 canonical SQLite v1 migration `schema/0001_initial.sql`（SHA-256 `fb8dc56e64fd8ae6ab9341728c14ce604b59f6d8ba1536390961847c1edf3949`）、共享 API module、DSH 注册服务与开发服务器入口；客户端已接真实目录 picker、subject 创建/切换与 8 类记录写入。测试 `test/workbench-store.test.mjs` 验证 8 类 API 落库、demo 只读、主体隔离及 root 重开持久化；`check-data-dir` / `check-patient-create` 通过。仍未通过 M3 全链路：DSH 真宿主和 dev-server HTTP 路径未实测，产品公开包构建 `migrate-public` 仍失败于旧病种替换点。
+- M3：建立 canonical SQLite v1 migration `schema/0001_initial.sql`（SHA-256 `fb8dc56e64fd8ae6ab9341728c14ce604b59f6d8ba1536390961847c1edf3949`）、共享 API module、DSH 注册服务与开发服务器入口；客户端已接真实目录 picker、subject 创建/切换与 8 类记录写入。测试 `test/workbench-store.test.mjs` 验证 8 类 API 落库、demo 只读、主体隔离及 root 重开持久化；`check-data-dir` / `check-patient-create` 通过。HCL `migrate-public` 后已修复并构建通过；dev-server 的 UI/API HTTP 路径有后续端到端实测，DSH Desktop 真宿主仍未核验。
 - M4：`scripts/fetch-hairy-cell-leukemia-trials-2026.mjs` 通过本机统一试验 MCP stdio initialize / initialized / `get_source_status` / `search_trials` 完成诊断与两次尝试。`get_source_status` 只证明 4 个适配入口 READY，不等于结果检索成功。最终快照 `research/hairy-cell-leukemia/2026-11-23-final/`：attempted=4，SUCCESS/NO_RESULTS=0，实际查过通道=0，返回 records=0；状态：chinadrugtrials DENIED/CHINADRUGTRIALS_NO_RESULT_TABLE；chictr_online FAILED/UPSTREAM_MCP_FAILED；ctv FAILED/UPSTREAM_UNKNOWN_ERROR；ictrp FAILED/UPSTREAM_UNKNOWN_ERROR。不能得出“无相关研究”。含 manifest、逐来源 JSON、完整 MCP response、`trials-2026.jsonl`、`trials.sqlite`、`source-status.json`、README；cutoff 日期未由上游返回，2026-11-23 仅代表检索日。`check-trial-snapshot.mjs research/hairy-cell-leukemia/2026-11-23-final` → EXIT=0，一致性计数 JSONL=0 / SQLite=0 / source status=4。
 - M4 状态：研究发现不足，不可为可用临床候选池；重跑后上游终态未改变。页面必须明示 4 个失败通道，不得将失败计为已查或展示匹配百分数。
 
@@ -36,7 +36,22 @@
 ## D3 原子修复：临床试验四段 API/UI（2026-11-23）
 
 - API：`GET /api/hairy-cell-leukemia/trials` 支持 keyword/status/phase/region 筛选，并返回全表 `total`、本次 `returned`、快照日期、4 个逐源终态与 `honestyNote`；`POST /trials/match` 对已由用户核实的 subject 记录与 JSON 结构化登记条件作字面匹配，待核字段按 0 计入 matched、但不增加 compared；`compared < 2` 时 `pct=null`；另返回四档标签和逐条证据；`GET/POST /saved-trials` 以 subject_id 隔离收藏，demo subject 拒绝写入。
-- UI：clinical 工作区提供匹配资料、条件检索、当前档案收藏三个视图，结果从本机 API 读取；失败通道显示 DENIED/FAILED 与原因码。当前快照为 0 条，匹配实际没有候选。含合成 DB fixture 的测试验证非空未结构化候选不会生成百分数，并可写入档案收藏。自动比较研究纳入条件尚未实现，不能把此步当作临床可用匹配。
+- UI：clinical 工作区提供匹配资料、条件检索、当前档案收藏三个视图，结果从本机 API 读取；失败通道显示 DENIED/FAILED 与原因码。当前快照为 0 条，匹配实际没有候选。含合成 DB fixture 的测试验证 100/50/0 四档与 `compared<2` 不生成百分数、候选核实和收藏幂等。比较采用结构化条件与已核实记录的字面比较，不作临床判断。
 - HTTP：临时 dev-server `http://127.0.0.1:19037` 仅用于本次检查后已停止；UI 200、trial total/returned 0/0、source terminals 4、DENIED/FAILED 4、match total/rows 0/0、saved GET 200。不会留下本地测试配置目录。
 - 验证：`npm test` → 6/6；合成 fixture 覆盖 100/50/0% 与 compared<2、确认状态、保存重复无副作用；`check-trial-chain` → PASS；`check-trial-matching` → PASS；`check-placeholder-free` → 0；`check-ui-parity` → PASS；M2 9/9、primer 10/10、page-view 13/13。
-- 仍失败项：全量 `npm run check` 在 `check-primer-links` L13 失败，因该通用门禁要求 HCL 治疗全景含固定出口句与 staging 排序语句；HCL NCI 资料明确无一般认可 staging，不能编造排序，故保留失败，不改断言/哈希。`npm run audit` 另报未建 `DEV-REQUIREMENTS-<日期>.md`、README 缺疾病概要节、缺 `schema/freeze-contract.md` 三项和 primer trend 待人工。
+- 仍失败项：全量 `npm run check` 仅在 `check-primer-links` L13 失败：已加入规定的患者安全免责声明，但通用检查器仍要求将治疗全景按病期/线序或受累器官/病情轻重排列。NCI 资料明确 HCL 无一般认可 staging，也不支持后两种排序；未编造排序或修改断言/哈希。`npm run audit` 后续复跑 40/40，primer trend 已解析通过。
+
+## D3 原子修复：MinerU 本机链切片（2026-11-23）
+
+- Migration：`schema/0002_mineru.sql` 新建 import_batches / metric_defs / lab_results / import_conflicts；v1 `schema/0001_initial.sql` 哈希冻结不变。
+- 密钥：配置根 `secrets/mineru-token`，目录权限 0700、文件权限 0600；状态只回显后4位、来源和绝对路径；不记录实际 Token。若环境变量设置则仅作文件缺失时的兜底。
+- 导入与抽取：服务登记真实档案的 TXT/MD/CSV，原件本地保存；CSV 结构行映射到 `import_candidates`，非结构文本作为原始文本候选；候选默认 `in_use=0`、`state=candidate`。
+- 核对：用户勾选后验证结构字段，写入 metric_defs/lab_results；同档案/指标/日期/值重复保留候选 `in_use=0` 并记录 import_conflicts。
+- Dev-server HTTP E2E：UI=200；TXT/MD/CSV 导入均 201 且各生成1候选；CSV核对→confirmed；重复行→conflict；Token mask=`••••test`、文件 mode=`600`；无 Token 云调用→401/UNAUTHORIZED；已有合成Token时→501/NOT_TESTED（未调用云端）。测试配置目录已清理。
+- 验证：`npm test` → 7/7；包格式与schema快照门禁待D1全量复跑。DSH 注册路径与 dev-server 调用同一 `createWorkbenchApi`；目标 Desktop 尚未启动/装机验证。
+- 未实现/未实测：PDF/图像 MinerU 申请、上传、轮询、full.md 解包成功链；当前 HTTP E2E 不代表 DSH 实机安装。
+
+## M9 starter 回流（2026-11-23，本地未推送）
+
+- Starter commit `dc3cc8f`：初始化器默认生成 `check-trial-matching.mjs` 并集成 npm check；check-starter 校验模板和链路；新增 `trial-matching-gate-integration.test.mjs`。
+- 验证：`check-starter` 266 files / PASS；模板 `--self-test` 11/11；Starter `npm test` 74/74；临时配置净起盘后确认脚本生成、默认命令集成并自测通过。远端未推送。

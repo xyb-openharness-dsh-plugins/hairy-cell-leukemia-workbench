@@ -12,12 +12,12 @@ const api = createWorkbenchApi(createWorkbenchStore(configRoot))
 const UI_ENTRY = '/api/hairy-cell-leukemia/ui/'
 const UI_FILES = new Set(['index.html','app.js','data-ui.js','demo-data.js','style.css','primer-data.js','primer.js','primer.css','page-view-init.js','page-view.js','page-view.css','tokens.css','buttons-pill-system.css'])
 
-async function readJsonBody(req, maxBytes = 1024 * 1024) {
+async function readJsonBody(req, maxBytes = 32 * 1024 * 1024) {
   const chunks = []
   let size = 0
   for await (const chunk of req) {
     size += chunk.length
-    if (size > maxBytes) throw Object.assign(new Error('request body exceeds 1 MB'), { status: 413 })
+    if (size > maxBytes) throw Object.assign(new Error('request body exceeds 32 MB'), { status: 413 })
     chunks.push(chunk)
   }
   if (!size) return {}

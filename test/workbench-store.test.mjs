@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, rmSync, realpathSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, realpathSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -79,4 +79,40 @@ test('trial endpoints disclose whole-table totals, source terminals, honest zero
     await api({ method: 'POST', pathname: '/api/hairy-cell-leukemia/saved-trials', body: { subject_id: subject.body.subject.id, trial_id: 'synthetic-trial' } })
     assert.equal((await api({ method: 'GET', pathname: '/api/hairy-cell-leukemia/saved-trials', search: `subject_id=${subject.body.subject.id}` })).body.trials.length, 1)
   } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('MinerU token stays 0600; local CSV candidates require confirmation and duplicates become conflicts', async () => {
+  const root=mkdtempSync(join(tmpdir(),'hcl-mineru-test-'))
+  const savedToken=process.env.MINERU_TOKEN
+  delete process.env.MINERU_TOKEN
+  try {
+    const store=createWorkbenchStore(join(root,'config'))
+    const api=createWorkbenchApi(store)
+    const subject=(await api({method:'POST',pathname:'/api/hairy-cell-leukemia/subjects',body:{}})).body.subject
+    assert.equal((await api({method:'POST',pathname:'/api/hairy-cell-leukemia/mineru/extract-cloud',body:{}})).status,401)
+    await assert.rejects(api({method:'POST',pathname:'/api/hairy-cell-leukemia/mineru/import',body:{subject_id:subject.id,fileName:'scan.pdf',contentBase64:'eA=='}}),/仅支持 TXT、MD、CSV/)
+    const token=await api({method:'POST',pathname:'/api/hairy-cell-leukemia/mineru/token',body:{token:'secret-mineru-test'}})
+    assert.equal(token.body.masked,'••••test')
+    assert.equal(statSync(token.body.path).mode & 0o777,0o600)
+    const csv='metricCode,metricTitle,valueRaw,unitRaw,occurredAt\nWBC,White blood cell count,3.2,10^9/L,2026-10-01\n'
+    const imported=await api({method:'POST',pathname:'/api/hairy-cell-leukemia/mineru/import',body:{subject_id:subject.id,fileName:'sample.csv',contentBase64:Buffer.from(csv).toString('base64')}})
+    assert.equal(imported.status,201)
+    assert.equal(imported.body.status,'extracted')
+    assert.equal(imported.body.candidateCount,1)
+    assert.equal(imported.body.candidates[0].in_use,0)
+    const first=await api({method:'POST',pathname:'/api/hairy-cell-leukemia/mineru/verify',body:{candidateIds:[imported.body.candidates[0].id]}})
+    assert.equal(first.body.results[0].state,'confirmed')
+    const duplicateCsv=csv+'# second import source\n'
+    const duplicate=await api({method:'POST',pathname:'/api/hairy-cell-leukemia/mineru/import',body:{subject_id:subject.id,fileName:'duplicate.csv',contentBase64:Buffer.from(duplicateCsv).toString('base64')}})
+    const conflict=await api({method:'POST',pathname:'/api/hairy-cell-leukemia/mineru/verify',body:{candidateIds:[duplicate.body.candidates[0].id]}})
+    assert.equal(conflict.body.results[0].state,'conflict')
+    const db=new DatabaseSync(join(store.getDataRoot(),'hairy-cell-leukemia.sqlite'))
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM lab_results').get().n,1)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM import_conflicts').get().n,1)
+    assert.equal(db.prepare('SELECT in_use FROM import_candidates WHERE id=?').get(duplicate.body.candidates[0].id).in_use,0)
+    db.close()
+    const status=await api({method:'GET',pathname:'/api/hairy-cell-leukemia/mineru/status'})
+    assert.equal(status.body.batches.length,2)
+    assert.equal(status.body.token.masked,'••••test')
+  } finally { if(savedToken===undefined) delete process.env.MINERU_TOKEN; else process.env.MINERU_TOKEN=savedToken; rmSync(root,{recursive:true,force:true}) }
 })
