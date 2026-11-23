@@ -78,3 +78,11 @@
 - 合同测试：mock fetch transport 断言 POST→PUT→GET→GET、Bearer 只用于 API/轮询、上传不带 Authorization、`full.md` 保存及候选结果；`npm test` 8/8。此为模拟传输合同，不是 MinerU 上游成功实测。
 - 构建版本：`VERSION/package.json/lib/version.js` 升至 0.1.5；执行 `npm run build:version`、`node scripts/build-client.mjs`、`npm run build:public`，public 白名单 13 文件且 build 产物关闭 style-picker；全量 `npm run check` EXIT=0。
 - 未实测：无有效真实 MinerU Token，未向上游发送任务；云端正式成功结果、profile v0.1.5 安装和 DSH 实机交互均未验证。
+
+## D4 更新安装与目标原型探针（2026-11-23）
+
+- 归档：`npm pack` 生成 v0.1.5 tgz，76 files，SHA1 `b0d211150b24cc593588003e353f366bb43ef452`。安装前备份 web profile 的 package.json 与 package-lock.json；以 tgz 绝对路径运行 `npm install --legacy-peer-deps --no-audit --no-fund`，EXIT=0，更新 1 package。Node v23.6.1 收到 `dsh-xdpool` 与 `nanoid` EBADENGINE 提示。
+- Profile：Starter `scripts/check-profile.mjs --profile <harness/profiles/web> --only hairy-cell-leukemia` → 1/1 PASS；已登记 bundles 96，dependencies 91，HCL v0.1.5，`public/` 与 bundle 均存在。
+- 三套浏览器探针均指向本仓原型 `http://127.0.0.1:8128/prototypes/v0.2/index.html`：M2 路由 9/9 且 7/7 transitions；疾病概要 10/10；page-view 13/13。目标探针均 EXIT=0。
+- Self-test：M2 注入移除 records 入口，8/9 并正确报红，脚本输出自测通过、EXIT=0；primer 自测注入 3 缺陷，7/10 并报红，脚本自测通过、EXIT=1（预期）；page-view 自测注入 3 缺陷，9/13 并报红，脚本输出自测通过、EXIT=0。
+- 按要求未重启或关闭 DSH Desktop；实际 Desktop 加载和手工点击未验证。profile 安装不是 MinerU 上游云链实测。

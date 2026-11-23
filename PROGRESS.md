@@ -12,8 +12,15 @@
 - D1/Starter：MinerU API 本机配置 E2E UI 200；TXT/MD/CSV 各1候选；CSV核实→confirmed，重复→conflict；Token mask 后4位、0600；云Token不存在时 401。Starter M9 commit `dc3cc8f`（仅本地）将 matching gate 默认生成+执行，`check-starter` 266 files PASS，模板自测11/11，starter npm test 74/74，临时新项目初始化验证PASS。
 - D1：`npm test` 7/7；`npm run audit` 40/40；七门禁与 agent-pane `--self-test` 均拦截注入缺陷；`pack:check` 75文件；M2/primer/page-view目标探针9/9、10/10、13/13，自测均命中注入红。完整 `npm run check` 唯一失败为 primer-links L13 的 HCL 治疗排序口径，不改断言。
 - D4：tarball v0.1.4 已安装目标 `harness/profiles/web`；bundle 登记 96 个；starter `check-profile --profile … --only hairy-cell-leukemia` → 1/1。当前工作树升至 v0.1.5，尚未覆盖 profile 安装副本。Desktop 未重启，UI 人工点击未验证。
-- 下一步：等待D2只读复审；之后按清单修复并重跑受影响门禁，MinerU云链仍需授权Token和可测服务。
+- 下一步：等待D2只读复审；之后按清单修复并重跑受影响门禁，真实 MinerU 云链仍需授权 Token。
 - 阻塞/边界：T2 全仓范围待追认；临床审核 0、患者访谈 0；M7 Release/M8 PR 冻结；不关闭或重启 Desktop。
+
+## D4 更新安装与原型探针（2026-11-23）
+
+- `npm pack` 生成 `@xyb-community/hairy-cell-leukemia-workbench@0.1.5`，76 files，SHA1 `b0d211150b24cc593588003e353f366bb43ef452`；使用绝对 `.tgz` 路径和 `--legacy-peer-deps` 安装真实 web profile。安装前备份 profile package.json/package-lock；npm EXIT=0，出现现有依赖针对 Node 23.6.1 的 EBADENGINE 提示。
+- Starter `scripts/check-profile.mjs --profile "$HOME/Library/Application Support/dsh-desktop/harness/profiles/web" --only hairy-cell-leukemia` → 1/1 PASS；登记 bundles 96、dependencies 91，v0.1.5 public/ 依赖存在。
+- 本仓目标 URL `http://127.0.0.1:8128/prototypes/v0.2/index.html`：M2 路由 9/9、转场 7/7；疾病概要 10/10；page-view 13/13。三套 self-test 均命中注入缺陷：M2 8/9 并报资料箱路由缺失，疾病概要 7/10/3 FAIL，page-view 9/13/3 FAIL；对应自测均输出“自测通过”，疾病概要预期退出 1，其余退出 0。
+- 未重启或关闭 DSH Desktop；因此真实 Desktop 面板与 UI 点击仍未验证。profile 安装验证不等于 MinerU 上游云端测试。
 
 ## D3 原子修复：MinerU 云链与临床专题表单（2026-11-23）
 
