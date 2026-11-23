@@ -4,6 +4,7 @@
   const kinds = [['symptom','症状'],['lab','检查'],['diagnosis','诊断资料'],['treatment','治疗经历'],['visit','就诊'],['question','待问问题'],['note','备注'],['document','资料记录']]
   let activeSubject = ''
   let records = []
+  let trialWorkspace = null
   const request = async (path, options = {}) => {
     const response = await fetch(`${API}/${path}`, { credentials: 'same-origin', ...options, headers: { 'content-type': 'application/json', ...(options.headers || {}) } })
     const data = await response.json().catch(() => ({}))
@@ -68,6 +69,67 @@
     records.forEach(row => listing.append(el('li', {}, `${row.occurred_at || '日期未填'} · ${row.title} · ${row.review_state}`)))
     host.append(form, el('h3', {}, '已保存记录'), listing)
   }
+  function showTrialResult(host, data, emptyMessage) {
+    host.replaceChildren()
+    host.append(el('p', { className: 'alert-soft' }, `${data.honestyNote} 快照日期：${data.snapshotDate}；已载入 ${data.total} 条，本次返回 ${data.returned ?? data.trials?.length ?? 0} 条。`))
+    if (Number.isInteger(data.confirmedFieldCount)) host.append(el('p', {}, `当前档案中已核实记录 ${data.confirmedFieldCount} 条；待核实字段按 0 计。`))
+    const sources = el('ul')
+    ;(data.sourceTerminals || []).forEach(item => sources.append(el('li', {}, `${item.sourceId}: ${item.state} · ${item.reasonCode}`)))
+    host.append(el('h3', {}, '来源终态'), sources)
+    const rows = data.trials || []
+    if (!rows.length) { host.append(el('p', { className: 'blank-state' }, emptyMessage)); return }
+    const list = el('ul')
+    rows.forEach(row => {
+      const item = el('li')
+      item.append(el('b', {}, row.title), el('span', {}, ` · ${row.status} · ${row.phase || '阶段未提供'}`))
+      if (row.pct == null) item.append(el('p', {}, row.note || '条目无法结构化；待确认条件需核方案原文。可对照条件不足 2 项，不显示百分数；这不是入组资格。'))
+      else item.append(el('p', {}, `${row.matched}/${row.compared} 项符合 · ${row.pct}% · ${row.tier}；字段都对得上或部分对得上；不是入组资格。登记状态未核实，需以官方登记页为准。`))
+      const save = el('button', { type: 'button', className: 'soft-btn', disabled: !activeSubject || activeSubject === 'hcl-demo-record', 'data-trial-save': row.id }, '收藏到当前档案')
+      item.append(save); list.append(item)
+    })
+    host.append(list)
+  }
+  async function renderTrials(workspace) {
+    if (!workspace || trialWorkspace === workspace) return
+    trialWorkspace = workspace
+    const host = workspace.querySelector('#trial-results')
+    if (!host) return
+    const stage = workspace.dataset.trialStage
+    try {
+      const subjects = (await request('subjects')).subjects || []
+      if (!activeSubject || !subjects.some(row => row.id === activeSubject)) activeSubject = subjects[0]?.id || ''
+      if (stage === 'saved') {
+        const result = await request(`saved-trials?subject_id=${encodeURIComponent(activeSubject)}`)
+        showTrialResult(host, { ...result, total: result.trials.length, returned: result.trials.length, snapshotDate: '2026-11-23', sourceTerminals: [], honestyNote: '收藏保存在当前 SQLite 档案。' }, '当前档案没有已收藏研究。')
+      } else if (stage === 'match') {
+        const form = workspace.querySelector('#trial-match-form')
+        form?.addEventListener('submit', async event => {
+          event.preventDefault()
+          const keyword = new FormData(form).get('keyword')
+          try { showTrialResult(host, await request('trials/match', { method: 'POST', body: JSON.stringify({ keyword, subject_id: activeSubject }) }), '当前本地快照没有可匹配记录；通道失败不表示没有研究。') }
+          catch (error) { host.replaceChildren(el('p', { role: 'alert' }, error.message)) }
+        })
+        showTrialResult(host, await request('trials/match', { method: 'POST', body: JSON.stringify({ subject_id: activeSubject }) }), '当前本地快照没有可匹配记录；条目无法结构化，待确认条件需核方案原文；不是入组资格。登记状态未核实 · 快照 2026-11-23。通道失败不表示没有研究。')
+      } else {
+        const form = workspace.querySelector('#trial-search-form')
+        form?.addEventListener('submit', async event => {
+          event.preventDefault()
+          const query = new URLSearchParams(new FormData(form))
+          try { showTrialResult(host, await request(`trials?${query}`), '相关 0 条仅表示当前本地快照未返回，不等于没有研究。') }
+          catch (error) { host.replaceChildren(el('p', { role: 'alert' }, error.message)) }
+        })
+      }
+    } catch (error) { host.replaceChildren(el('p', { role: 'alert' }, `临床研究数据暂不可用：${error.message}`)) }
+  }
+  document.addEventListener('click', async event => {
+    const button = event.target.closest('[data-trial-save]')
+    if (!button) return
+    try {
+      await request('saved-trials', { method: 'POST', body: JSON.stringify({ subject_id: activeSubject, trial_id: button.dataset.trialSave }) })
+      button.textContent = '已收藏'
+      button.disabled = true
+    } catch (error) { button.title = error.message; button.textContent = '收藏失败' }
+  })
   window.addEventListener('message', async event => {
     if (event.source !== window.parent || event.origin !== location.origin) return
     if (event.data?.type !== 'hairy-cell-leukemia:directory-result') return
@@ -75,7 +137,7 @@
     try { await request('root', { method: 'POST', body: JSON.stringify({ dir: event.data.dir }) }) }
     catch (error) { const panel = document.querySelector('#hcl-record-workspace'); if (panel) panel.setAttribute('data-directory-error', error.message) }
   })
-  const observer = new MutationObserver(() => { if (document.querySelector('#main')) void load() })
+  const observer = new MutationObserver(() => { if (document.querySelector('#main')) void load(); const workspace = document.querySelector('#trial-workspace'); if (workspace !== trialWorkspace) { trialWorkspace = null; void renderTrials(workspace) } })
   observer.observe(document.documentElement, { childList: true, subtree: true })
   document.addEventListener('DOMContentLoaded', () => void load())
 })()

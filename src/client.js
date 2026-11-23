@@ -33,6 +33,7 @@ const round4 = (n) => Math.round(n * 10000) / 10000
 const snapWidth = (n) => Math.min(AGENT_MAX, Math.max(AGENT_MIN, n))
 
 function buildPanel(React, host) {
+  const h = React.createElement
   const { useState, useEffect, useRef } = React
   const service = host?.desktopWorkbenches
 
@@ -450,7 +451,7 @@ function buildPanel(React, host) {
       h('style', null, theme),
       h('div', { ref: dragHostRef, style: bodyStyle },
         h('div', { style: businessStyle },
-            h('iframe', { ref: frameRef, src: UI_ENTRY, title: META.title, style: { border: 0, width: '100%', height: '100%', minHeight: 0, flex: 1, background: '#f7faf8' }, onError: () => setDomainError('工作台页面加载失败；请重试或查看服务错误。') }),
+            h('iframe', { ref: frameRef, src: UI_ENTRY, title: META.title, style: { border: 0, width: '100%', height: '100%', minHeight: 0, flex: 1, background: '#f7faf8' }, onError: () => setDomainError('工作台页面加载失败；请重试或查看服务错误。') })),
         // 分隔线夹在业务区与会话之间；业务区为主列，原生会话固定在右侧。
         !narrow && paneVisible && h('div', {
           role: 'separator',

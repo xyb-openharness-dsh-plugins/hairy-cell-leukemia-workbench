@@ -32,3 +32,11 @@
 - 接线：DSH 主服务提供 `/api/hairy-cell-leukemia/ui/` 及白名单静态文件；客户端 `UI_ENTRY` 指向同一路径；`data-ui.js` 接入原型页面。`npm run pack:check` 与真实 DSH HTTP iframe 尚待单独验证。
 - 静态验证：`check-workbench-package` `staticPass=true/errors=[]`；`check-ui-parity` 通过；`check-agent-pane-contract` pass；`check-derivative-leftovers` 65 文件/25 词表、0 命中；快照一致性通过（1 snapshot，JSONL=0、SQLite=0、sourceStatuses=4）。
 - 边界：以上不代表完整 `npm run check` 全绿、DSH Desktop 实机通过或临床功能闭环；患者访谈=0、临床复核=0。
+
+## D3 原子修复：临床试验四段 API/UI（2026-11-23）
+
+- API：`GET /api/hairy-cell-leukemia/trials` 支持 keyword/status/phase/region 筛选，并同时返回全表 `total`、本次 `returned`、快照日期、4 个逐源终态与 `honestyNote`；`POST /trials/match` 返回当前本地表的未结构化候选为“无法自动匹配/待核”，不伪造匹配率；`GET/POST /saved-trials` 以 subject_id 隔离收藏，demo subject 拒绝写入。
+- UI：clinical 工作区提供匹配资料、条件检索、当前档案收藏三个视图，结果从本机 API 读取；失败通道显示 DENIED/FAILED 与原因码。当前快照为 0 条，匹配实际没有候选。含合成 DB fixture 的测试验证非空未结构化候选不会生成百分数，并可写入档案收藏。自动比较研究纳入条件尚未实现，不能把此步当作临床可用匹配。
+- HTTP：临时 dev-server `http://127.0.0.1:19037` 仅用于本次检查后已停止；UI 200、trial total/returned 0/0、source terminals 4、DENIED/FAILED 4、match total/rows 0/0、saved GET 200。不会留下本地测试配置目录。
+- 验证：`npm test` → 6/6；`check-trial-chain` → PASS；`check-trial-matching` → PASS；`check-placeholder-free` → 0；`check-ui-parity` → PASS；M2 9/9、primer 10/10、page-view 13/13。
+- 仍失败项：全量 `npm run check` 在 `check-primer-links` L13 失败，因该通用门禁要求 HCL 治疗全景含固定出口句与 staging 排序语句；HCL NCI 资料明确无一般认可 staging，不能编造排序，故保留失败，不改断言/哈希。`npm run audit` 另报未建 `DEV-REQUIREMENTS-<日期>.md`、README 缺疾病概要节、缺 `schema/freeze-contract.md` 三项和 primer trend 待人工。
