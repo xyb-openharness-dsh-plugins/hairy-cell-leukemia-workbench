@@ -1,0 +1,19 @@
+{
+  "packageName": "@xyb-community/hairy-cell-leukemia-workbench",
+  "title": "毛细胞白血病患者资料工作台",
+  "repository": "https://github.com/xyb-openharness-dsh-plugins/hairy-cell-leukemia-workbench",
+  "description": "毛细胞白血病患者本机病程资料与复诊准备工作台，按来源整理检查、治疗经历、症状自述与待问问题；不作诊断或治疗建议。",
+  "slug": "hairy-cell-leukemia",
+  "layoutMode": "business-first",
+  "businessWidth": 0.65,
+  "targetUsers": "成年毛细胞白血病患者与照护者；患者访谈为 0，临床审核为 0，场景假设均待追认。",
+  "scenario": "将诊断资料、检查报告、治疗事件、症状自述、感染相关就诊材料和复诊问题按日期及来源整理；仅用于个人资料回顾和就诊准备，不进行风险分层、诊断或治疗决策。",
+  "completion": "获得可由本人核对、追溯来源并导出用于复诊沟通的病程资料；所有演示内容均为合成示例。",
+  "coreFlow": [
+    "建立空白个人档案并选择经过校验的本机资料目录",
+    "导入报告并人工核对候选信息与原始来源",
+    "按日期记录检查、治疗事件、症状和问题",
+    "查看临床研究快照及其采集范围、日期和通道状态",
+    "整理并导出复诊准备材料"
+  ]
+}
