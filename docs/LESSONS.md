@@ -1,3 +1,29 @@
+## 2026-11-23 · 从毛细胞白血病小毛宝 HairyPal（hairy-cell-leukemia-workbench v0.1.5）回收
+
+### L103 · 警惕“入组概率/适配度”禁词在否定句中误伤 T2 闸门
+
+`scripts/check-trial-matching.mjs` 中的 T2 规则使用严格正则 `/suitability|适配度|入组概率/i` 进行字面量匹配。
+如果在文案或代码中写了否定表达（例如：`四档分层呈现，不掺入入组概率推断`），该文本在脱敏注释后仍会包含 `入组概率` 4 个字符，直接触发 T2 报错。
+**规则**：合规声明必须写为 `不掺入主观推断，不是入组资格`，既恪守 35 号口径，又避免与反向误导词正则冲突。
+
+### L104 · 坚决清除伪造 0 条快照与 ad-hoc 散乱架构，全面对齐生产标准
+
+Codex 在前期开发中使用了自造的 `workbench-store.js` / `workbench-api.js` 等非标架构，并在 `research/` 中放置了 0 条记录的空快照，导致多套单元测试崩溃，真实临床试验检索完全失效。
+**规范**：坚决摒弃任何 ad-hoc 散乱脚本，全面对齐成熟稳定的 `dsh/` 标准体系（`store.js`, `workbench.js`, `readmodels.js`, `server.js`, `mineru.js`），并接入真实的 249 条 ClinicalTrials.gov 研究快照，实现真实 4 档分层匹配与落库。
+
+### L105 · package.json 中的 files 白名单必须包含 research/ 目录
+
+在 `package.json` 的 `files` 字段中，如果只声明了子目录 `"research/hairy-cell-leukemia"`，`npm pack` 打包时会自动忽略位于 `research/` 根目录下的 `trials-snapshot.json`。
+这会导致打包后的 tgz 在安装到宿主（DSH Desktop）后，后端读取快照文件抛出 `ENOENT`。
+**规范**：`package.json` 的 `files` 白名单统一声明顶级目录 `"research"`，确保 `trials-snapshot.json`、SQLite 快照及相关 manifest 完整入包。
+
+### L106 · 原型 app.js 导出全局对象便利自动化探针与实渲
+
+在前端原型 `prototypes/v0.2/app.js` 中将应用状态与渲染函数暴露至 `window.HCL_APP = { state, render }`。
+这为 `scripts/capture-shots.mjs` 和集成探针提供了标准编程入口，使自动化脚本能够稳定切换档案、展开治疗泳道、触发 3D 翻转卡并高保真捕获 8 张 1280×860 高清实渲截图。
+
+---
+
 ## 2026-11-22 · 从角膜缘干细胞缺乏症小膜宝 LimbalPal（lscd-workbench v0.1.0）回收
 
 ### L99 · 眼科多指标量纲与倒向区间映射规范
