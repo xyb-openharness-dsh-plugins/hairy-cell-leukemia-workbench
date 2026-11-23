@@ -150,7 +150,7 @@ async function main() {
     await wait(250);
     await shot('05-treatment-infection-A.png');
 
-    /* 6. 35 号真实 249 条临床研究匹配与检索 */
+    /* 6. 35 号真实 249 条临床研究匹配与检索（评分方块与匹配卡） */
     await page.evaluate(() => {
       const app = window.HCL_APP;
       if (app) {
@@ -159,6 +159,8 @@ async function main() {
         location.hash = '#clinical';
         app.render();
       }
+      const el = document.getElementById('trial-search-results') || document.querySelector('.trial-card');
+      if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' });
     });
     await wait(350);
     await shot('06-clinical-matching.png');

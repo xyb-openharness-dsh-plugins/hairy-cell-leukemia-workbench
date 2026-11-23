@@ -286,27 +286,50 @@ export class Workbench {
       const relevant = /hairy cell|hcl|leukemic reticuloendotheliosis|毛细胞白血病|cladribine|pentostatin|vemurafenib|moxetumomab/i.test(`${title} ${conds}`);
       const recruiting = /^(RECRUITING|NOT_YET_RECRUITING|ENROLLING_BY_INVITATION)$/i.test(t.status || t.overallStatus || '');
 
+      const evidence = [
+        { item: '疾病诊断', status: relevant ? '符合' : '无法自动匹配', note: '根据登记适应症与入排标准核对；条目无法结构化需人工核对' },
+        { item: '就诊地区', status: t.hasChinaSite ? '符合' : '待确认', note: '国内中心分布需与主治医生核实' },
+        { item: '招募状态', status: recruiting ? '符合' : '待确认', note: '登记状态，未核实，以研究中心实时答复为准' },
+      ];
+      const compared = evidence.filter((e) => e.status === '符合' || e.status === '无法自动匹配').length;
+      const matched = evidence.filter((e) => e.status === '符合').length;
+      const waiting = evidence.filter((e) => e.status === '待确认').length;
+      const pct = compared >= 2 ? Math.round((matched / compared) * 100) : null;
+
+      let band = '需补充信息';
       let tier = '需补充信息';
-      if (!relevant) tier = '硬性条件不满足';
-      else if (recruiting && (t.hasChinaSite || /INTERVENTIONAL/i.test(t.studyType || ''))) tier = '字段都对得上';
-      else if (recruiting) tier = '部分对得上';
+      if (!relevant) {
+        band = '硬性条件不满足';
+        tier = '暂不匹配';
+      } else if (pct === 100) {
+        band = '字段都对得上';
+        tier = '优先核对';
+      } else if (pct != null && pct > 0) {
+        band = '部分对得上';
+        tier = '可讨论';
+      }
 
       return {
         recordId: t.nctId,
         nctId: t.nctId,
+        id: t.nctId,
         title: title,
         overallStatus: t.status || t.overallStatus || 'UNKNOWN',
+        status: t.status || t.overallStatus || 'UNKNOWN',
         studyType: t.studyType || '',
         phase: t.phase || '',
         hasChinaSite: !!t.hasChinaSite,
         url: t.url || `https://clinicaltrials.gov/study/${t.nctId}`,
-        rankTier: tier,
+        rankTier: band,
+        tier: tier,
+        band: band,
+        matched: matched,
+        compared: compared,
+        waiting: waiting,
+        denominator: compared,
+        pct: pct,
         disclaimer: '这不是入组资格，也不代表效果；登记状态，未核实；登记 ≠ 有效 ≠ 安全 ≠ 可入组',
-        evidence: [
-          { item: '疾病诊断', status: relevant ? '符合' : '无法自动匹配', note: '根据登记适应症与入排标准核对；条目无法结构化需人工核对' },
-          { item: '就诊地区', status: t.hasChinaSite ? '符合' : '待确认', note: '国内中心分布需与主治医生核实' },
-          { item: '招募状态', status: recruiting ? '符合' : '待确认', note: '登记状态，未核实，以研究中心实时答复为准' },
-        ],
+        evidence: evidence,
       };
     });
 

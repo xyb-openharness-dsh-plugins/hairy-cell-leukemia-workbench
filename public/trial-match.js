@@ -72,30 +72,39 @@
     var hardFail = items.some(function (i) { return i.hard && i.state === '✕'; });
     var confirmedPass = items.filter(function (i) { return i.state === '✓'; }).length;
     var unknownCount = items.filter(function (i) { return i.state === '?'; }).length;
+    var comparedCount = items.filter(function (i) { return i.state === '✓' || i.state === '✕'; }).length;
+    var pct = comparedCount >= 2 ? Math.round((confirmedPass / comparedCount) * 100) : null;
 
+    var band;
     var tier;
-    var band = '部分对得上';
     if (hardFail || !isRel) {
+      band = '硬性条件不满足';
       tier = '暂不匹配';
-      band = '部分对得上';
-    } else if (unknownCount >= 2) {
-      tier = '信息不足待补';
-      band = '部分对得上';
-    } else if (recruiting && (hasChina || /INTERVENTIONAL/i.test(studyType))) {
-      tier = '优先核对';
+    } else if (unknownCount >= 2 && confirmedPass === 0) {
+      band = '需补充信息';
+      tier = '需补充信息';
+    } else if (pct === 100) {
       band = '字段都对得上';
+      tier = '优先核对';
     } else {
-      tier = '可讨论';
       band = '部分对得上';
+      tier = '可讨论';
     }
 
     return {
       tier: tier,
       band: band,
+      rankTier: band,
       items: items,
+      matched: confirmedPass,
       matchedCount: confirmedPass,
+      compared: comparedCount,
+      comparedCount: comparedCount,
       totalCount: items.length,
       unknownCount: unknownCount,
+      waiting: unknownCount,
+      denominator: comparedCount,
+      pct: pct,
       recruiting: recruiting,
       hasChina: hasChina,
       disclaimer: '这不是入组资格，也不代表效果；登记状态未核实 · 快照 2026-11-23；以官方登记页为准。'

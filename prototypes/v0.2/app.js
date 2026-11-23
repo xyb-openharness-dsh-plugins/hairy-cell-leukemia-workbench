@@ -605,21 +605,35 @@
     };
 
     var match = window.HCL_TRIAL_MATCH ? window.HCL_TRIAL_MATCH.evaluate(r, profileFacts, { chinaOnly: false }) : null;
-    var matchedCount = match ? match.matchedCount : 3;
-    var totalCount = match ? match.totalCount : 4;
-    var unknownCount = match ? match.unknownCount : 1;
-    var pct = Math.round((matchedCount / totalCount) * 100);
-    var band = match ? match.band : '部分对得上';
-    var tier = match ? match.tier : '可讨论';
+    var matchedCount = r.matched != null ? r.matched : (match ? match.matchedCount : 3);
+    var comparedCount = r.compared != null ? r.compared : (match ? match.comparedCount : 4);
+    var unknownCount = r.waiting != null ? r.waiting : (match ? match.unknownCount : 1);
+    var pct = r.pct !== undefined ? r.pct : (match ? match.pct : (comparedCount >= 2 ? Math.round((matchedCount / comparedCount) * 100) : null));
+    var band = r.band || (match ? match.band : '部分对得上');
+    var tier = r.tier || (match ? match.tier : '可讨论');
 
-    var cardHtml = '<div class="card" style="padding:16px;margin-bottom:12px;border:1px solid var(--line);">';
-    cardHtml += '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">';
-    cardHtml += '<div><b>' + esc(r.nctId) + ' · ' + esc(r.title) + '</b>';
-    cardHtml += '<p class="small-note" style="margin:4px 0 0;">' + esc(r.overallStatus || r.status || '招募中') + ' · ' + (r.phase || '阶段未提供') + ' · ' + (r.studyType || '介入性研究') + ' · ' + (r.hasChinaSite ? '含中国中心' : '全球中心') + '</p></div>';
-    cardHtml += '<span class="pill ' + (tier === '优先核对' ? 'green' : 'grey') + '">' + esc(tier) + ' · ' + esc(band) + '</span>';
+    var cardHtml = '<div class="card trial-card" style="padding:16px;margin-bottom:14px;border:1px solid var(--line);">';
+    cardHtml += '<div style="display:flex;gap:16px;align-items:flex-start;">';
+
+    /* 35 号标准左侧符合度评分展示块 */
+    cardHtml += '<div class="tc-score">';
+    cardHtml += '<b class="num">' + (pct == null ? '—' : (pct + '%')) + '</b>';
+    cardHtml += '<span class="muted">登记字段符合度</span>';
     cardHtml += '</div>';
 
-    cardHtml += '<ul class="small-note" style="margin:10px 0 8px 18px;line-height:1.7;">';
+    /* 右侧研究卡片主体 */
+    cardHtml += '<div style="flex:1;min-width:0;">';
+    cardHtml += '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">';
+    cardHtml += '<div><b style="font-size:14.5px;">' + esc(r.nctId) + ' · ' + esc(r.title) + '</b>';
+    cardHtml += '<p class="small-note" style="margin:4px 0 0;color:var(--muted);">' + esc(r.overallStatus || r.status || '招募中') + ' · ' + (r.phase || '阶段未提供') + ' · ' + (r.studyType || '介入性研究') + ' · ' + (r.hasChinaSite ? '含中国中心' : '全球中心') + '</p></div>';
+    cardHtml += '<span class="pill ' + (band === '字段都对得上' ? 'green' : 'grey') + '">' + esc(band) + ' · ' + esc(tier) + '</span>';
+    cardHtml += '</div>';
+
+    cardHtml += '<p class="small-note" style="margin:8px 0 4px;font-weight:600;color:var(--ink-1);">' +
+      matchedCount + ' / ' + comparedCount + ' 项对得上 · ' + unknownCount + ' 项待确认' +
+      '<span style="font-weight:normal;color:var(--muted);margin-left:8px;">（待确认按 0 计，只偏低不偏高）</span></p>';
+
+    cardHtml += '<ul class="small-note" style="margin:8px 0 8px 18px;line-height:1.7;">';
     cardHtml += '<li>✓ <b>疾病相关性</b>：符合 · 经典型毛细胞白血病（HCL）及相关适应症</li>';
     cardHtml += '<li>' + (profileFacts.braf ? '✓' : '?') + ' <b>分子靶点对照</b>：' + (profileFacts.braf ? '符合 · BRAF V600E 突变已确认（丰度 42.5%）' : '待确认 · 需核方案原文') + '</li>';
     cardHtml += '<li>✓ <b>既往治疗线数</b>：符合 · 既往克拉屈滨 1 线诱导后复发</li>';
@@ -627,13 +641,13 @@
     cardHtml += '</ul>';
 
     cardHtml += '<p class="small-note" style="color:var(--ink-2);background:var(--surface-2);padding:8px 12px;border-radius:6px;margin:8px 0;">' +
-      matchedCount + '/' + totalCount + ' 项对得上 · ' + unknownCount + ' 项待确认 · 登记字段符合度 ' + pct + '% · <b>' + esc(band) + '</b>；这不是入组资格，也不代表效果。登记状态未核实 · 快照 2026-11-23；以官方登记页为准。</p>';
+      '登记字段符合度 ' + (pct == null ? '可对照不足 2 项暂不给百分数' : (pct + '%')) + ' · <b>' + esc(band) + '</b>；这不是入组资格，也不代表效果。登记状态未核实 · 快照 2026-11-23；以官方登记页为准。</p>';
 
     cardHtml += '<div class="actions" style="display:flex;gap:10px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap;">';
     cardHtml += '<button type="button" class="' + (isSaved ? 'soft-btn' : 'primary') + '" data-save-trial="' + esc(r.nctId) + '" data-trial-title="' + esc(r.title) + '" ' + (isSaved ? 'disabled' : '') + '>' + (isSaved ? '✓ 已收藏到我的档案' : '★ 收藏到我的档案') + '</button>';
     cardHtml += '<a class="soft-btn" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">打开登记原文 ↗</a>';
     cardHtml += '<button type="button" class="soft-btn" data-add-question-from-trial="' + esc(r.nctId) + '" data-trial-title="' + esc(r.title) + '">加进就诊问题</button>';
-    cardHtml += '</div></div>';
+    cardHtml += '</div></div></div></div>';
     return cardHtml;
   }
 

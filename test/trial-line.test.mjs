@@ -41,7 +41,7 @@ test('trial-line: 招募中状态筛选准确', () => {
   }
 });
 
-test('trial-line: 所有匹配记录不输出百分比且标注登记未核实', () => {
+test('trial-line: 匹配记录输出粗筛符合度百分比且标注登记未核实与档位词', () => {
   const { wb, cleanup } = makeWb();
   try {
     const res = wb.trialMatch('leukemia');
@@ -49,8 +49,13 @@ test('trial-line: 所有匹配记录不输出百分比且标注登记未核实',
     const allowedTiers = new Set(['字段都对得上', '部分对得上', '需补充信息', '硬性条件不满足']);
     for (const r of res.records) {
       assert.ok(allowedTiers.has(r.rankTier));
+      assert.ok(allowedTiers.has(r.band));
       assert.ok(r.disclaimer.includes('未核实'));
-      assert.ok(!/%/.test(r.rankTier));
+      assert.ok(r.disclaimer.includes('不是入组资格'));
+      assert.ok(r.pct === null || (typeof r.pct === 'number' && r.pct >= 0 && r.pct <= 100));
+      assert.ok(typeof r.matched === 'number');
+      assert.ok(typeof r.compared === 'number');
+      assert.ok(typeof r.waiting === 'number');
     }
   } finally {
     cleanup();

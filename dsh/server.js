@@ -129,12 +129,24 @@ export function createHandler({ apiBase = '', publicDir, services }) {
       }
     }
 
-    if (apiPath === '/api/trials/match' || pathname === '/api/hairy-cell-leukemia/trials/match') {
-      const q = parsedUrl.searchParams.get('q') || parsedUrl.searchParams.get('keyword') || '';
-      const chinaOnly = parsedUrl.searchParams.get('chinaOnly') === '1' || parsedUrl.searchParams.get('chinaOnly') === 'true';
-      const status = parsedUrl.searchParams.get('status') || 'all';
+    if (apiPath === '/api/trials/match' || pathname === '/api/hairy-cell-leukemia/trials/match' || apiPath === '/api/trials' || pathname === '/api/hairy-cell-leukemia/trials') {
+      let q = parsedUrl.searchParams.get('q') || parsedUrl.searchParams.get('keyword') || '';
+      let chinaOnly = parsedUrl.searchParams.get('chinaOnly') === '1' || parsedUrl.searchParams.get('chinaOnly') === 'true';
+      let status = parsedUrl.searchParams.get('status') || 'all';
+      if (method === 'POST') {
+        try {
+          const body = await readJsonBody(req);
+          if (body.keyword || body.q) q = body.keyword || body.q;
+          if (body.chinaOnly != null) chinaOnly = Boolean(body.chinaOnly);
+          if (body.status) status = body.status;
+        } catch (_) {}
+      }
       try {
         const matches = services.trialMatch ? services.trialMatch(q, { chinaOnly, status }) : { records: [] };
+        matches.total = matches.totalInSnapshot;
+        matches.returned = matches.records?.length ?? 0;
+        matches.honestyNote = matches.note;
+        matches.trials = matches.records;
         return sendJson(res, 200, matches);
       } catch (e) {
         return sendJson(res, 500, { error: e.message });

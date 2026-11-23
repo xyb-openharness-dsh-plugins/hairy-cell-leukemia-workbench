@@ -345,6 +345,32 @@ button.quiet-link:hover { text-decoration: underline; }
 .pill.yellow { background: var(--warn-soft); color: var(--warn); }
 .pill.pink { background: var(--accent-soft); color: var(--accent); }
 
+.tc-score {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-width: 96px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: #edf7f1;
+  border: 1px solid #d0ebd8;
+  flex: 0 0 auto;
+}
+.tc-score .num {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #1a5844;
+  font-variant-numeric: tabular-nums;
+}
+.tc-score .muted {
+  font-size: 11px;
+  color: #3b745e;
+  margin-top: 4px;
+  font-weight: 500;
+}
+
 .hcl-subject-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 .hcl-subject-toolbar select, .hcl-subject-toolbar input { padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; }
 

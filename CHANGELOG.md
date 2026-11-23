@@ -25,6 +25,12 @@
 
 - 增加 MinerU Token 本机 0600 保存/掩码状态、TXT/MD/CSV 导入与候选抽取、人工核实入库和重复冲突记录；无 Token 时云请求如实返回 UNAUTHORIZED，PDF/图像云端成功路径尚未实现和实测。
 
+## 0.1.7 — 2026-11-23
+
+- 修复临床试验评分丢失：落地 35 号标准左侧醒目评分方块（.tc-score：大号百分数 + 登记字段符合度），与右侧标题、元信息、分母对照行（n/m 项对得上 · k 项待确认）形成规范三块结构。
+- 后端及匹配引擎严格对齐 35 号符合度计算：计算 matched、compared、waiting 及百分比 pct（待确认按 0 计、只偏低不偏高、可对照 < 2 条不给百分数），四档分层与登记未核实声明随附。
+- 修复 dsh/server.js 试验检索路由：支持 /api/trials 与 /api/trials/match（兼容 GET/POST 统一参数），对齐 data-ui.js 与 app.js 字段别名。
+
 ## 0.1.6 — 2026-11-23
 
 - 彻底清除页面顶部堆积挤压：将 data-ui.js 挂载点严格约束在设置页 #hcl-backend-data-mount，移除总览页全局 prepend，页面视觉清爽自然。
