@@ -57,3 +57,10 @@ HTML入口和本地依赖/打开方式：...
 
 
 HTML-first：必须提供可打开交互HTML，而非仅截图/文字；由用户明确确认对应版本/hash/功能范围后进入业务实现。确认写入docs/PROTOTYPE-REVIEW.md，页面与数据变化的边界见SCHEMA。
+# HCL workbench · M2 direction (draft)
+
+- Product shape: calm patient record workspace, optimized for source retrieval and visit preparation. HCL-specific visual cue is a subtle specimen-label / blood-smear observation notation, not an illustrated cell or diagnostic claim.
+- Default: style-picker button C (keycap); restrained warm-paper tone with clinical-sage accents. Keep color secondary to source, date, and confirmation state. The picker remains available in prototype and will be removed at build time by `migrate-public` only after implementation evidence.
+- Shell: 244px navigation rail, flexible content, optional 35% host conversation pane. At narrow widths use stacked content and preserve labels; all controls retain visible focus. Respect reduced motion.
+- Home dashboard: selected synthetic profile, latest-record cards, independently normalized lab trend chart, event lane toggle, trial-search honesty disclosure, disease-primer entry, and source-return actions.
+- Review boundary: 0 patient interviews and 0 clinician reviews; visual direction is an implementation default pending morning ratification, not user-confirmed design.

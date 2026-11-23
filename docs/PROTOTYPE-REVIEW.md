@@ -15,3 +15,11 @@
 | --- | --- | --- | --- | --- | --- |
 
 只确认对应版本/模块，新增/重大交互变更重新展示；确认不代表服务接通、数据库冻结或业务验收通过。实际数据模型/API复核后实现，参见docs/14-HTML-AND-DATA-CONTRACT.md。
+# HCL prototype review · v0.2
+
+- URL: `http://127.0.0.1:8128/prototypes/v0.2/index.html` (served from this repository root on 2026-11-23).
+- Screens/routes: 总览、资料箱、检查与指标、治疗经历、临床研究、复诊准备、设置. Seven navigation paths are interactive; all visible patient-like data is synthetic.
+- Entry points: top “?” and home disease-summary button open the same full-page primer. Report, labs, and chart routes use the shared `page-view` pattern with browser history, Escape, close/back, and focus return.
+- Confirmed by user: no. There are 0 patient interviews and 0 clinical reviews. This preview is not an approval to build clinical recommendations.
+- Probe evidence: `probe-m2-routes` 9/9 (7/7 transitions); `probe-page-view` 13/13; `probe-disease-primer` 10/10. Each probe’s self-test was also run; page-view self-test 0 exit with injected A1/A9/A10 red, primer self-test exit 1 with injected P3/P5/P8 red (the expected probe result).
+- Remaining: actual Desktop rendering and host session are unverified; review of all actions with patients/clinicians remains pending.

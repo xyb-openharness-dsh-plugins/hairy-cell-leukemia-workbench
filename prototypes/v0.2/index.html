@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232f625a'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='sans-serif' font-size='20' font-weight='700' fill='white'%3EH%3C/text%3E%3C/svg%3E">
+  <title>毛细胞白血病资料工作台 · 原型 v0.2</title>
+  <link rel="stylesheet" href="../../assets/tokens.css">
+  <link rel="stylesheet" href="../../assets/patterns/buttons-pill-system.css">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./primer.css">
+  <link rel="stylesheet" href="../../assets/patterns/page-view.css">
+</head>
+<body>
+<div class="wb-root" id="app">
+  <aside class="sidebar" aria-label="工作台导航">
+    <a class="brand" href="#overview" aria-label="返回总览"><span class="brand-mark">M</span><span><b>毛细胞白血病</b><small>个人资料工作台</small></span></a>
+    <div class="profile-mini"><span class="avatar">林</span><span><b id="profile-name">林女士 · 合成示例</b><small id="profile-meta">演示档案 · 不含真实病历</small></span><button type="button" class="icon" data-action="profiles" aria-label="切换演示档案">⌄</button></div>
+    <nav id="nav" aria-label="主导航"></nav>
+    <div class="sidebar-note"><span class="eyebrow">资料工作台</span><p>把报告和经历放回时间线，复诊时更容易找到来源。</p><small>本原型的所有记录均为合成示例。</small></div>
+  </aside>
+  <section class="workspace">
+    <header class="topbar">
+      <div class="crumb"><span>患者资料</span><span aria-hidden="true">/</span><b id="crumb-title">总览</b></div>
+      <div class="top-actions">
+        <button class="status-pill" type="button" data-action="directory"><span class="status-dot"></span><span>资料目录</span><b>未连接</b></button>
+        <button class="soft-btn" type="button" data-action="agent-toggle" aria-expanded="false" aria-controls="agent-pane">AI 对话</button>
+        <button class="soft-btn" type="button" data-action="settings">设置</button>
+        <button class="help-btn" type="button" data-primer-open data-primer-entry="top" aria-label="疾病概要：定义、医学资料与指南情况、治疗全景、发展趋势">?</button>
+        <span class="version-chip">原型 v0.2</span>
+      </div>
+    </header>
+    <main id="main" tabindex="-1"></main>
+    <footer class="footer"><span>资料由本人选择、核对和整理；页面不判断病情或治疗。</span><span>合成示例 · 原型预览</span></footer>
+  </section>
+  <div class="splitter" id="agent-splitter" role="separator" aria-label="调整原生 AI 面板宽度" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="45" aria-valuenow="35" tabindex="0" hidden></div>
+  <aside class="agent-pane" id="agent-pane" aria-label="原生 AI 对话面板模拟" hidden>
+    <div class="agent-head"><div><span class="eyebrow">宿主模拟</span><h2>AI 对话</h2></div><button type="button" class="icon" data-action="agent-hide" aria-label="收起 AI 对话">×</button></div>
+    <div class="agent-state"><span class="status-dot"></span><div><b>未连接到 DSH 会话</b><p>本原型展示面板位置与交互状态，不代表真实宿主会话。</p></div></div>
+    <div class="agent-demo"><div class="agent-mark">对话内容由 DSH Desktop 原生面板提供</div><p>草稿会在发送前由你检查。本原型不会创建会话、发送内容或保存病情信息。</p></div>
+    <div class="agent-bottom"><button type="button" class="soft-btn" data-action="draft-preview">预览复诊草稿</button><small>宿主模拟 · 非真实 DSH 会话</small></div>
+  </aside>
+</div>
+<dialog id="dialog" aria-labelledby="dialog-title"><div class="dialog-head"><div><span class="eyebrow">交互预览</span><h2 id="dialog-title">对话框</h2></div><button class="icon" data-action="close-dialog" aria-label="关闭">×</button></div><div class="dialog-body" id="dialog-body"></div></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="./demo-data.js"></script>
+<script src="./primer-data.js"></script>
+<script src="./primer.js"></script>
+<script src="../../assets/patterns/style-picker.js"></script>
+<script src="./app.js"></script>
+<script type="module" src="./page-view-init.js"></script>
+</body>
+</html>

@@ -120,3 +120,15 @@
 | 手工通道"可及"做成平铺表单 | 每页编辑入口 >1、字段 >6，门槛反弹（来源原话） | IP6 计数不过 |
 | 实现改了入口文案，文档没动 | X2 逐字走通失败 | 先改文档留痕，再改另一边 |
 | 走查口头说"都点过了" | 无数字无定位，回归不可判 | X4：无头脚本逐条断言出计数 |
+# HCL interaction paths · M2 draft
+
+| Scenario | Entry | Steps | Result / return | Boundary |
+| --- | --- | --- | --- | --- |
+| Review an existing record | Home “查看报告详情” | Open report → open original → Back/Esc | Return to previous page; focus and scroll are restored | Synthetic example only; no attached real report |
+| Find a lab record | Home “查看化验记录” or nav “检查与指标” | Open full-page view or labs route → inspect source row | Use close/back to return | No interpretation or medical threshold |
+| Inspect trend | Home “查看检查趋势” → toggle event lane → pin a node | View independent curves; event lane can toggle | Source note remains available | Only synthetic values; pin is not a clinical flag |
+| Open disease summary | Top “?” or home “了解疾病概要” | Open same full-page panel → read four ordered sections → return/close | Esc or browser back retreats one layer; focus/scroll restore | Public-source summary, pending clinician review |
+| Prepare a trial search | Nav “临床研究” → filter/search → compare fictional cards → save | Match denominator is disclosed; no eligibility conclusion | Saved item is local prototype state | 0 real trials loaded; not a registry search |
+| Switch synthetic profile | Profile control → choose example profile | Select sparse or populated demo | Dashboard switches profile | Profiles are fictional and contain no PHI |
+
+Default interaction style: direct manual navigation and source review; AI assistance is opt-in and drafts are preview-only. The HTML prototype does not persist records or create a host session. M2 paths are implemented as a reviewable draft; user and clinical confirmation remain pending.
